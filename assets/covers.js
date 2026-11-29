@@ -4,7 +4,11 @@
      lego, flyover, healing, homestead, interior, graph  (made for these projects)
      web, repo, tower, plan                              (general, for new entries)
      target2plan, kybele, fabrication, simulation        (thick wall axonometrics, contents cards)
-   Add a new drawing by adding an entry to ART below. */
+     handloom, roofing, gallery, loft, sentience, residence, renovation, hotel,
+     courtyard, office, restaurant, transport, award     (portfolio projects added November 2026)
+   The same drawings appear on the book covers, the contents cards and the timeline
+   circles; each place sets its own colours with --cover-ink, --cover-accent and
+   --cover-paper on the canvas. Add a new drawing by adding an entry to ART below. */
 (function () {
   "use strict";
 
@@ -469,6 +473,364 @@
     }
   };
 
+  /* ---------- drawings for the portfolio projects added in November 2026 ---------- */
+
+  /* Handloom workers' dwelling: bamboo portal frames under a louvred roof, a loom inside, the shuttle live */
+  ART.handloom = {
+    view: { el: 0.42, spin: 0.06, zoom: 0.4, yc: 0.72 },
+    step: function (t) {
+      var out = [], X = 1.1, Y = 0.42, zf = 0.62, zb = 0.86;
+      out.push(L([[-X - 0.25, -Y - 0.35, 0], [X + 0.25, -Y - 0.35, 0], [X + 0.25, Y + 0.3, 0], [-X - 0.25, Y + 0.3, 0]], { closed: true, a: 0.15 }));
+      for (var i = 0; i <= 4; i++) {                                    // bamboo columns, each a bundle
+        var x = -X + i * X / 2;
+        [[-Y, zf], [Y, zb]].forEach(function (c) {
+          out.push(L([[x - 0.018, c[0], 0], [x - 0.018, c[0], c[1]]], { w: 1.1 }));
+          out.push(L([[x + 0.018, c[0], 0], [x + 0.018, c[0], c[1]]], { a: 0.6 }));
+        });
+        out.push(L([[x, -Y - 0.12, zf - 0.03], [x, Y + 0.08, zb + 0.02]], { a: 0.7 }));   // rafter
+      }
+      out.push(L([[-X, -Y, zf], [X, -Y, zf]], { w: 1.1 })); out.push(L([[-X, Y, zb], [X, Y, zb]], { w: 1.1 }));
+      for (var k = 0; k <= 9; k++) {                                    // roof slats
+        var f = k / 9, y = lerp(-Y - 0.12, Y + 0.08, f), z = lerp(zf - 0.03, zb + 0.02, f) + 0.025;
+        out.push(L([[-X - 0.16, y, z], [X + 0.16, y, z]], { a: k % 3 ? 0.4 : 0.75 }));
+      }
+      for (var lv = 0; lv < 7; lv++) {                                  // louvre panel on one front bay
+        var zl = 0.14 + lv * 0.065;
+        out.push(L([[X / 2 + 0.04, -Y - 0.02, zl], [X - 0.04, -Y - 0.02, zl + 0.03]], { a: 0.55 }));
+      }
+      var lx = -0.15, ly = 0, lw = 0.56, ld = 0.36, lh = 0.3;               // the loom
+      out.push.apply(out, box([lx, ly, 0], [lw, ld, lh], { a: 0.75 }));
+      for (var w = 0; w <= 10; w++) { var xw = lx - lw / 2 + 0.05 + w * (lw - 0.1) / 10; out.push(L([[xw, ly - ld / 2, lh * 0.72], [xw, ly + ld / 2, lh * 0.72]], { a: 0.35 })); }
+      var u = 0.5 + 0.5 * Math.sin(t * 1.3), sx = lx - lw / 2 + 0.05 + u * (lw - 0.1), woven = 3 + Math.floor(frac(t / 14) * 9);
+      for (var r = 0; r < woven; r++) { var yr = ly + ld / 2 - 0.03 - r * 0.026; out.push(L([[lx - lw / 2 + 0.05, yr, lh * 0.72], [lx + lw / 2 - 0.05, yr, lh * 0.72]], { c: "accent", a: 0.5, w: 0.8 })); }
+      var ys = ly + ld / 2 - 0.03 - woven * 0.026;
+      out.push(L([[sx - 0.07, ys, lh * 0.72], [sx + 0.07, ys, lh * 0.72]], { c: "accent", w: 2 }));
+      out.push(D([sx, ys, lh * 0.72], { c: "accent", r: 2.2 }));
+      return out;
+    }
+  };
+
+  /* Metal roofing in a garment factory: a sawtooth roof over rows of machines, north light falling in */
+  ART.roofing = {
+    view: { el: 0.5, spin: 0, zoom: 0.4, yc: 0.62, az: -0.75 },
+    step: function (t) {
+      var out = [], X = 1.05, Y = 0.55, h = 0.45, a = 0.28, n = 4, tw = 2 * X / n;
+      out.push.apply(out, box([0, 0, 0], [2 * X, 2 * Y, h], { w: 1.1 }));
+      [-Y, Y].forEach(function (y) {                                    // sawtooth profile at both ends
+        var pts = [[-X, y, h]];
+        for (var i = 0; i < n; i++) { var x0 = -X + i * tw; pts.push([x0 + tw, y, h + a]); pts.push([x0 + tw, y, h]); }
+        out.push(L(pts, { w: y < 0 ? 1.2 : 0.8, a: y < 0 ? 0.92 : 0.55 }));
+      });
+      for (var i = 0; i < n; i++) {
+        var xr = -X + (i + 1) * tw;
+        out.push(L([[xr, -Y, h + a], [xr, Y, h + a]], { w: 1 }));                 // ridge
+        for (var m = 1; m < 6; m++) { var ym = lerp(-Y, Y, m / 6); out.push(L([[xr, ym, h], [xr, ym, h + a]], { a: 0.35 })); }   // glazing mullions
+        for (var s = 1; s < 4; s++) { var xs = xr - tw + s * tw / 4; out.push(L([[xs, -Y, h + a * s / 4], [xs, Y, h + a * s / 4]], { a: 0.18 })); }   // corrugations
+      }
+      for (var r = 0; r < 3; r++) for (var c = 0; c < 5; c++) out.push.apply(out, box([-0.8 + c * 0.4, -0.3 + r * 0.3, 0], [0.22, 0.12, 0.1], { a: 0.45 }));   // machines
+      for (var k = 0; k < n; k++) {                                     // diffuse north light through the glazing
+        var xg = -X + (k + 1) * tw, ph = frac(t * 0.1 + k * 0.27);
+        out.push(L([[xg + 0.32, 0.1, h + a + 0.22], [xg, 0.05, h + a * 0.5], [xg - 0.28, 0, 0.05]], { c: "accent", w: 1, a: 0.3 + 0.55 * Math.sin(Math.PI * ph), dash: [0.05, 0.04], dashOff: -t * 0.1 }));
+      }
+      return out;
+    }
+  };
+
+  /* Architect's Center: a gallery under a Voronoi barrel shell; sunlight through the cells moves on the floor */
+  ART.gallery = {
+    view: { el: 0.38, spin: 0.05, zoom: 0.4, yc: 0.72 },
+    init: function (s) {
+      var R = rng(19), cells = [], nx = 9, na = 6;
+      for (var i = 0; i < nx; i++) for (var j = 0; j < na; j++) {
+        cells.push([-1.0 + (i + (j % 2) * 0.5 + (R() - 0.5) * 0.35) * (2.0 / nx), (j + 0.5 + (R() - 0.5) * 0.4) / na * Math.PI, 0.55 + R() * 0.3]);
+      }
+      s.cells = cells;
+    },
+    step: function (t, s) {
+      var out = [], Rr = 0.62, X = 1.05;
+      function P(x, ang, rr) { rr = rr || Rr; return [x, Math.cos(ang) * rr, Math.sin(ang) * rr]; }
+      out.push(L([[-X, -Rr, 0], [X, -Rr, 0], [X, Rr, 0], [-X, Rr, 0]], { closed: true, w: 1.1 }));
+      [-X, X].forEach(function (x) { var pts = []; for (var k = 0; k <= 24; k++) pts.push(P(x, k / 24 * Math.PI)); out.push(L(pts, { w: 1.2 })); });
+      out.push(L([P(-X, Math.PI / 2), P(X, Math.PI / 2)], { a: 0.5 }));
+      s.cells.forEach(function (c) {                                    // cells on the vault surface
+        var pts = [], dx = 0.085 * c[2], da = 0.2 * c[2];
+        for (var k = 0; k < 6; k++) { var q = k / 6 * TAU + 0.3; pts.push(P(clamp(c[0] + Math.cos(q) * dx, -X, X), clamp(c[1] + Math.sin(q) * da, 0.05, Math.PI - 0.05))); }
+        out.push(L(pts, { closed: true, a: 0.55, w: 0.9 }));
+      });
+      out.push.apply(out, box([0.25, 0, 0.36], [0.9, 0.7, 0.001], { a: 0.55 }));   // mezzanine
+      var st = [];                                                      // stair
+      for (var k = 0; k <= 6; k++) { st.push([-0.45 + k * 0.08, -0.15, k * 0.06]); st.push([-0.45 + (k + 1) * 0.08, -0.15, k * 0.06]); }
+      out.push(L(st, { a: 0.75 }));
+      for (var p = 0; p < 5; p++) {                                     // light patches through the shell
+        var u = frac(t * 0.03 + p * 0.21), x = lerp(-0.9, 0.9, u), y = -0.35 + p * 0.17 + 0.05 * Math.sin(t * 0.4 + p), r = 0.07 + 0.02 * (p % 2);
+        var pts = [];
+        for (var k = 0; k < 6; k++) { var q = k / 6 * TAU; pts.push([x + Math.cos(q) * r, y + Math.sin(q) * r * 0.8, 0.003]); }
+        out.push(L(pts, { closed: true, c: "accent", w: 1.1, a: 0.85 * Math.sin(Math.PI * u) }));
+      }
+      return out;
+    }
+  };
+
+  /* Workshop sessions: a lofted form that bends and twists; the section being cut is live */
+  ART.loft = {
+    view: { el: 0.36, spin: 0.09, zoom: 0.38, yc: 0.86 },
+    step: function (t) {
+      var out = [], n = 14, H = 1.7, m = 28, secs = [];
+      for (var i = 0; i <= n; i++) {
+        var f = i / n, tw = f * 1.4 + 0.2 * Math.sin(t * 0.3), sc = 0.55 - 0.22 * Math.sin(f * Math.PI) + 0.08 * f;
+        var ox = 0.18 * Math.sin(f * Math.PI * 1.1 + t * 0.25), pts = [];
+        for (var k = 0; k < m; k++) {
+          var q = k / m * TAU, c = Math.cos(q), sq = Math.sin(q);
+          var rr = sc / Math.pow(Math.pow(Math.abs(c), 4) + Math.pow(Math.abs(sq), 4), 0.25);   // rounded square
+          var x = c * rr, y = sq * rr;
+          pts.push([ox + x * Math.cos(tw) - y * Math.sin(tw), x * Math.sin(tw) + y * Math.cos(tw), f * H]);
+        }
+        secs.push(pts);
+      }
+      var cut = Math.floor(frac(t / 9) * (n + 1));
+      secs.forEach(function (pts, i) { out.push(L(pts, i === cut ? { closed: true, c: "accent", w: 1.6 } : { closed: true, a: i % 2 ? 0.4 : 0.8 })); });
+      for (var k = 0; k < m; k += 7) out.push(L(secs.map(function (p) { return p[k]; }), { a: 0.55 }));
+      out.push(L([[-0.9, -0.9, 0], [0.9, -0.9, 0], [0.9, 0.9, 0], [-0.9, 0.9, 0]], { closed: true, a: 0.15 }));
+      return out;
+    }
+  };
+
+  /* Sentience: an eye in a Voronoi shell on triangulated legs; the iris looks around */
+  ART.sentience = {
+    view: { el: 0.22, spin: 0.04, zoom: 0.4, yc: 0.82, az: -0.3 },
+    step: function (t) {
+      var out = [], cz = 1.3, R = 0.42, zb = 0.82;
+      for (var la = -2; la <= 3; la++) {                                // latitude rings
+        var phi = la * 0.42, z = cz + Math.sin(phi) * R, rr = Math.cos(phi) * R;
+        out.push(L(circle([0, 0, z], rr, 40), { closed: true, a: la === 0 ? 0.8 : 0.45 }));
+      }
+      for (var mo = 0; mo < 8; mo++) {                                  // meridians
+        var th = mo / 8 * TAU, pts = [];
+        for (var k = 0; k <= 16; k++) { var ph = -Math.PI / 2 + k / 16 * Math.PI; pts.push([Math.cos(th) * Math.cos(ph) * R, Math.sin(th) * Math.cos(ph) * R, cz + Math.sin(ph) * R]); }
+        out.push(L(pts, { a: 0.4 }));
+      }
+      var look = -0.9 + 0.55 * Math.sin(t * 0.5), tilt = 0.15 * Math.sin(t * 0.33);   // the eye
+      var d = [Math.cos(look) * Math.cos(tilt), Math.sin(look) * Math.cos(tilt), Math.sin(tilt)];
+      var e1 = [-Math.sin(look), Math.cos(look), 0], e2 = [-Math.cos(look) * Math.sin(tilt), -Math.sin(look) * Math.sin(tilt), Math.cos(tilt)];
+      function onS(a, rad, out_) { var c = Math.cos(rad), sr = Math.sin(rad); return [(d[0] * c + (e1[0] * Math.cos(a) + e2[0] * Math.sin(a)) * sr) * R * out_, (d[1] * c + (e1[1] * Math.cos(a) + e2[1] * Math.sin(a)) * sr) * R * out_, cz + (d[2] * c + (e1[2] * Math.cos(a) + e2[2] * Math.sin(a)) * sr) * R * out_]; }
+      var iris = [], rim = [];
+      for (var k = 0; k < 28; k++) { var q = k / 28 * TAU; iris.push(onS(q, 0.38, 1.01)); rim.push(onS(q, 0.62, 1.0)); }
+      out.push(L(rim, { closed: true, w: 1.2 }));
+      out.push(L(iris, { closed: true, c: "accent", w: 1.5 }));
+      out.push(D(onS(0, 0, 1.02), { c: "accent", r: 3.4 }));
+      out.push(L(circle([0, 0, zb], 0.3, 32), { closed: true, w: 1.2 })); out.push(L(circle([0, 0, zb - 0.06], 0.3, 32), { closed: true, a: 0.5 }));
+      for (var g = 0; g < 6; g++) {                                     // triangulated legs
+        var a0 = g / 6 * TAU + 0.2, sw = 0.03 * Math.sin(t * 0.8 + g), pts2 = [];
+        for (var j = 0; j <= 5; j++) {
+          var zz = zb - 0.06 - j * 0.15, rr2 = 0.22 + 0.05 * (j % 2) + j * 0.025, aa = a0 + (j % 2 ? 0.22 : -0.22);
+          pts2.push([Math.cos(aa) * rr2 + sw * j * 0.3, Math.sin(aa) * rr2, zz]);
+        }
+        out.push(L(pts2, { a: 0.75 }));
+      }
+      return out;
+    }
+  };
+
+  /* Shakharia Residence: two storeys of extended slabs on a raised plinth; the south wind passes through */
+  ART.residence = {
+    view: { el: 0.4, spin: 0.05, zoom: 0.38, yc: 0.7, az: -0.5 },
+    step: function (t) {
+      var out = [];
+      out.push.apply(out, box([0, 0, 0], [1.7, 1.1, 0.16], { a: 0.7 }));          // raised plinth
+      for (var s = 0; s < 4; s++) out.push.apply(out, box([-0.35, -0.6 - s * 0.07, 0], [0.6, 0.07, 0.16 - s * 0.04], { a: 0.45 }));   // steps
+      out.push.apply(out, box([0, 0.02, 0.16], [1.85, 1.2, 0.04], { w: 1.1 }));    // ground slab
+      out.push.apply(out, box([-0.3, 0.12, 0.2], [0.9, 0.8, 0.42], { a: 0.85 }));  // ground floor volume
+      out.push.apply(out, box([0.1, 0, 0.62], [2.1, 1.3, 0.05], { w: 1.2 }));      // first floor slab, extended to the south
+      out.push.apply(out, box([0.35, 0.1, 0.67], [1.0, 0.8, 0.4], { a: 0.85 }));   // first floor volume
+      out.push.apply(out, box([0.2, 0.05, 1.07], [1.6, 1.05, 0.04], { w: 1.1 }));  // roof slab
+      for (var g = 1; g < 5; g++) { var x = -0.75 + g * 0.18; out.push(L([[x, -0.28, 0.2], [x, -0.28, 0.62]], { a: 0.35 })); }      // glazing
+      for (var g2 = 1; g2 < 6; g2++) { var x2 = -0.15 + g2 * 0.17; out.push(L([[x2, -0.3, 0.67], [x2, -0.3, 1.07]], { a: 0.35 })); }
+      for (var w = 0; w < 4; w++) {                                     // the wind from the south
+        var z = w < 2 ? 0.34 + w * 0.12 : 0.8 + (w - 2) * 0.12, pts = [];
+        for (var k = 0; k <= 20; k++) { var f = k / 20; pts.push([-0.2 + w * 0.15 + 0.06 * Math.sin(f * 5 + w), lerp(-1.1, 1.1, f), z + 0.03 * Math.sin(f * 7 + t)]); }
+        out.push(L(pts, { c: "accent", w: 1.1, a: 0.85, dash: [0.07, 0.05], dashOff: -t * 0.18 - w * 0.04 }));
+      }
+      return out;
+    }
+  };
+
+  /* Mazharul Residence: the existing ground floor and columns; the new upper floor and its tall north glazing draw in */
+  ART.renovation = {
+    view: { el: 0.4, spin: 0.06, zoom: 0.38, yc: 0.82 },
+    step: function (t) {
+      var out = [], X = 0.75, Y = 0.5, h1 = 0.5, h2 = 1.05, g = smooth(frac(t / 10) * 1.3);
+      out.push.apply(out, box([0, 0, 0], [2 * X, 2 * Y, h1], { w: 1.1 }));
+      for (var i = 1; i < 4; i++) { var y = lerp(-Y, Y, i / 4); out.push(L([[X, y, 0.05], [X, y, h1 - 0.05]], { a: 0.35 })); }
+      [[-X, -Y], [X, -Y], [X, Y], [-X, Y], [0, -Y], [0, Y]].forEach(function (c) { out.push(L([[c[0], c[1], h1], [c[0], c[1], h2]], { w: 1.1 })); });   // columns in place
+      var corners = [[-X, -Y], [X, -Y], [X, Y], [-X, Y], [-X, -Y]], top = [];
+      for (var k = 0; k < 4; k++) {                                     // the new floor, edge by edge
+        var a = corners[k], b = corners[k + 1], f = clamp(g * 4 - k, 0, 1);
+        if (f > 0) top.push(L([[a[0], a[1], h2], [lerp(a[0], b[0], f), lerp(a[1], b[1], f), h2]], { c: "accent", w: 1.4 }));
+      }
+      out.push.apply(out, top);
+      var gl = clamp(g * 1.6 - 0.4, 0, 1);                              // double height north glazing
+      for (var m = 0; m <= 4; m++) { var x = lerp(-0.45, 0.35, m / 4); out.push(L([[x, Y, 0.05], [x, Y, 0.05 + (h2 - 0.1) * gl]], { c: "accent", a: 0.75, w: 1 })); }
+      out.push(L([[-0.45, Y, 0.05], [0.35, Y, 0.05]], { c: "accent", a: 0.75 }));
+      if (gl > 0.98) out.push(L([[-0.45, Y, h2 - 0.05], [0.35, Y, h2 - 0.05]], { c: "accent", a: 0.75 }));
+      for (var r = 0; r < 5; r++) { var pts = []; for (var q = 0; q <= 16; q++) pts.push([lerp(-1.1, 1.1, q / 16), Y + 0.35 + r * 0.12, 0.01 * Math.sin(q + t + r)]); out.push(L(pts, { a: 0.22 })); }   // marshland
+      return out;
+    }
+  };
+
+  /* Golf Hotel at Patenga: a slab of rooms under a floating roof; a section plane sweeps through the model */
+  ART.hotel = {
+    view: { el: 0.36, spin: 0, zoom: 0.36, yc: 0.82, az: -0.9 },
+    step: function (t) {
+      var out = [], X = 1.0, Y = 0.28, f = 7, fh = 0.17, H = f * fh;
+      out.push.apply(out, box([0, 0, 0], [2 * X, 2 * Y, H], { w: 1.1 }));
+      for (var i = 1; i < f; i++) out.push(L([[-X, -Y, i * fh], [X, -Y, i * fh], [X, Y, i * fh]], { a: 0.55 }));
+      for (var b = 1; b < 10; b++) { var x = -X + b * 0.2; out.push(L([[x, -Y, fh], [x, -Y, H]], { a: b % 3 ? 0.25 : 0.6 })); }   // bays and recessed balconies
+      for (var j = 1; j < f; j++) for (var c = 0; c < 10; c++) { var x0 = -X + c * 0.2 + 0.03; out.push(L([[x0, -Y - 0.04, j * fh + 0.05], [x0 + 0.14, -Y - 0.04, j * fh + 0.05]], { a: 0.3 })); }
+      out.push.apply(out, box([0, 0, H + 0.04], [2 * X + 0.3, 2 * Y + 0.3, 0.025], { w: 1.2 }));   // the floating roof
+      out.push(L([[-X + 0.1, -Y, H], [-X + 0.1, -Y, H + 0.04]], { a: 0.5 })); out.push(L([[X - 0.1, -Y, H], [X - 0.1, -Y, H + 0.04]], { a: 0.5 }));
+      var sx = lerp(-X + 0.05, X - 0.05, 0.5 + 0.5 * Math.sin(t * 0.35));   // section plane
+      out.push(L([[sx, -Y - 0.18, -0.02], [sx, Y + 0.18, -0.02], [sx, Y + 0.18, H + 0.12], [sx, -Y - 0.18, H + 0.12]], { closed: true, c: "accent", w: 1.3 }));
+      for (var k = 1; k < f; k++) out.push(L([[sx, -Y, k * fh], [sx, Y, k * fh]], { c: "accent", a: 0.5, w: 0.9 }));
+      out.push(L([[-X - 0.4, -Y - 0.5, 0], [X + 0.4, -Y - 0.5, 0], [X + 0.4, Y + 0.4, 0], [-X - 0.4, Y + 0.4, 0]], { closed: true, a: 0.15 }));
+      return out;
+    }
+  };
+
+  /* Hasan Residence: thick brick walls around two courts and their trees; one court catches the light */
+  ART.courtyard = {
+    view: { el: 0.66, spin: 0, zoom: 0.4, yc: 0.62 },
+    step: function (t) {
+      var out = [], h = 0.2, w = 0.07;
+      out.push.apply(out, solid([0, 0, -0.05], [2.3, 1.5, 0.05], { layer: 2, a: 0.45 }));
+      var court = Math.floor(t / 4) % 2, cs = [[-0.75, 0.05, 0.5, 0.95], [0.82, 0.18, 0.42, 0.7]], c = cs[court];
+      out.push(F([[c[0] - c[2] / 2, c[1] - c[3] / 2, 0.002], [c[0] + c[2] / 2, c[1] - c[3] / 2, 0.002], [c[0] + c[2] / 2, c[1] + c[3] / 2, 0.002], [c[0] - c[2] / 2, c[1] + c[3] / 2, 0.002]], { layer: 1, fill: "accent", stroke: false }));
+      out.push.apply(out, wall(-1.05, -0.55, 1.05, -0.55, h, w, [[-0.2, 0.05], [0.4, 0.6]]));
+      out.push.apply(out, wall(-1.05, 0.6, 1.05, 0.6, h, w, [[-0.35, -0.15]]));
+      out.push.apply(out, wall(-1.05, -0.55, -1.05, 0.6, h, w));
+      out.push.apply(out, wall(1.05, -0.55, 1.05, 0.6, h, w));
+      out.push.apply(out, wall(-0.45, -0.55, -0.45, 0.6, h, w, [[-0.15, 0.1]]));
+      out.push.apply(out, wall(0.55, -0.2, 0.55, 0.6, h, w, [[0.2, 0.4]]));
+      out.push.apply(out, wall(-0.45, -0.2, 1.05, -0.2, h, w, [[0.1, 0.3]]));
+      [[-0.75, 0.25, 0.22], [0.82, 0.3, 0.18]].forEach(function (tr, k) {   // trees in the courts
+        out.push(L([[tr[0], tr[1], 0], [tr[0], tr[1], 0.42]], { w: 1.1 }));
+        var pts = [], sw = 0.02 * Math.sin(t * 0.7 + k);
+        for (var q = 0; q < 20; q++) { var a = q / 20 * TAU, rr = tr[2] * (0.85 + 0.15 * Math.sin(a * 5 + k)); pts.push([tr[0] + Math.cos(a) * rr + sw, tr[1] + Math.sin(a) * rr, 0.5]); }
+        out.push(L(pts, { closed: true, w: 1 }));
+        out.push(L(circle([tr[0] + sw, tr[1], 0.56], tr[2] * 0.55, 16), { closed: true, a: 0.5 }));
+      });
+      return out;
+    }
+  };
+
+  /* ARI Office: a daylit room of long desks; the linear lights come on in turn */
+  ART.office = {
+    view: { el: 0.5, spin: 0, zoom: 0.4, yc: 0.7, az: -0.6 },
+    step: function (t) {
+      var out = [], X = 1.1, Y = 0.7, H = 0.75;
+      out.push(L([[-X, Y, 0], [-X, -Y, 0], [X, -Y, 0]], { w: 1.2 }));
+      out.push(L([[-X, Y, 0], [X, Y, 0], [X, -Y, 0]], { a: 0.3 }));
+      out.push(L([[-X, Y, 0], [-X, Y, H]], { w: 1.1 })); out.push(L([[-X, -Y, 0], [-X, -Y, H]], { w: 1.1 })); out.push(L([[X, -Y, 0], [X, -Y, H]], { w: 1.1 }));
+      out.push(L([[-X, Y, H], [-X, -Y, H], [X, -Y, H]], { a: 0.5 }));
+      for (var wv = 0; wv < 4; wv++) {                                  // windows on the long wall
+        var x0 = -0.95 + wv * 0.5;
+        out.push(L([[x0, -Y, 0.18], [x0 + 0.4, -Y, 0.18], [x0 + 0.4, -Y, 0.66], [x0, -Y, 0.66]], { closed: true, a: 0.75 }));
+        out.push(L([[x0 + 0.2, -Y, 0.18], [x0 + 0.2, -Y, 0.66]], { a: 0.35 }));
+      }
+      [[-0.4, -0.1, 1.1], [0.55, 0.15, 0.7], [-0.55, 0.42, 0.7]].forEach(function (d, k) {   // desks and chairs
+        out.push.apply(out, box([d[0], d[1], 0.2], [d[2], 0.2, 0.012], { w: 1 }));
+        for (var c = 0; c < Math.round(d[2] / 0.3); c++) {
+          var cx = d[0] - d[2] / 2 + 0.15 + c * 0.3;
+          out.push.apply(out, box([cx, d[1] + 0.18, 0], [0.09, 0.09, 0.12], { a: 0.5 }));
+          out.push.apply(out, box([cx, d[1] - 0.18, 0], [0.09, 0.09, 0.12], { a: 0.5 }));
+        }
+        var on = Math.floor(t / 1.6) % 3 === k;                        // linear light above
+        out.push(L([[d[0] - d[2] * 0.4, d[1], H - 0.18], [d[0] + d[2] * 0.4, d[1], H - 0.18]], on ? { c: "accent", w: 2.2 } : { w: 1.2, a: 0.6 }));
+        out.push(L([[d[0] - d[2] * 0.3, d[1], H - 0.18], [d[0] - d[2] * 0.3, d[1], H]], { a: 0.3 })); out.push(L([[d[0] + d[2] * 0.3, d[1], H - 0.18], [d[0] + d[2] * 0.3, d[1], H]], { a: 0.3 }));
+      });
+      return out;
+    }
+  };
+
+  /* Gulshan-1 Restaurant: booths under candle lights, the walls covered in doodles */
+  ART.restaurant = {
+    view: { el: 0.42, spin: 0, zoom: 0.4, yc: 0.7, az: -0.55 },
+    init: function (s) {
+      var R = rng(23); s.doodles = [];
+      for (var i = 0; i < 16; i++) s.doodles.push([R(), R(), 0.04 + R() * 0.05, Math.floor(R() * 3), R() * TAU]);
+    },
+    step: function (t, s) {
+      var out = [], X = 1.1, Y = 0.65, H = 0.8;
+      out.push(L([[-X, Y, 0], [-X, -Y, 0], [X, -Y, 0]], { w: 1.2 }));
+      out.push(L([[-X, Y, 0], [-X, Y, H]], { w: 1.1 })); out.push(L([[-X, -Y, 0], [-X, -Y, H]], { w: 1.1 })); out.push(L([[X, -Y, 0], [X, -Y, H]], { w: 1.1 }));
+      out.push(L([[-X, Y, H], [-X, -Y, H], [X, -Y, H]], { a: 0.5 }));
+      s.doodles.forEach(function (d, i) {                               // doodles on the two walls
+        var onBack = i % 2, u = lerp(0.1, 0.9, d[0]), v = lerp(0.35, 0.92, d[1]) * H, r = d[2], pts = [];
+        function at(du, dv) { return onBack ? [lerp(-X, X, u) + du, -Y + 0.002, v + dv] : [-X + 0.002, lerp(-Y, Y, u) + du, v + dv]; }
+        if (d[3] === 0) { for (var k = 0; k <= 18; k++) { var a = k / 18 * TAU * 1.6 + d[4], rr = r * k / 18; pts.push(at(Math.cos(a) * rr, Math.sin(a) * rr)); } out.push(L(pts, { a: 0.6 })); }
+        else if (d[3] === 1) { for (var k2 = 0; k2 < 10; k2++) { var a2 = k2 / 10 * TAU, rr2 = r * (k2 % 2 ? 0.5 : 1); pts.push(at(Math.cos(a2) * rr2, Math.sin(a2) * rr2)); } out.push(L(pts, { closed: true, a: 0.55 })); }
+        else { for (var k3 = 0; k3 <= 8; k3++) pts.push(at(-r + k3 * r / 4, 0.025 * Math.sin(k3 * 1.7 + d[4]))); out.push(L(pts, { a: 0.55 })); }
+      });
+      out.push.apply(out, box([-0.3, -Y + 0.12, 0], [1.4, 0.22, 0.2], { w: 1 }));      // booth along the wall
+      out.push.apply(out, box([-0.3, -Y + 0.03, 0.2], [1.4, 0.05, 0.16], { a: 0.6 }));
+      for (var tb = 0; tb < 3; tb++) {                                  // tables and candle lights
+        var tx = -0.75 + tb * 0.45, ty = -Y + 0.45;
+        out.push.apply(out, box([tx, ty, 0.2], [0.26, 0.2, 0.01], { w: 1 }));
+        out.push(L([[tx, ty, 0], [tx, ty, 0.2]], { a: 0.5 }));
+        var fl = 0.55 + 0.45 * Math.abs(Math.sin(t * (1.7 + tb * 0.4) + tb));
+        out.push(L([[tx, ty, H], [tx, ty, 0.5]], { a: 0.3 }));
+        out.push(D([tx, ty, 0.48], { c: "accent", r: 3.2 * fl }));
+        out.push(D([tx, ty, 0.215], { c: "accent", r: 1.6 }));
+      }
+      return out;
+    }
+  };
+
+  /* Transport Visualization: an expressway over a road, a loop ramp between them, cars running */
+  ART.transport = {
+    view: { el: 0.6, spin: 0.04, zoom: 0.4, yc: 0.6 },
+    step: function (t) {
+      var out = [], L1 = 1.25, z = 0.28, w = 0.12;
+      [-w, w].forEach(function (y) { out.push(L([[-L1, y, z], [L1, y, z]], { w: 1.2 })); });       // the expressway deck
+      out.push(L([[-L1, 0, z], [L1, 0, z]], { a: 0.35, dash: [0.04, 0.04] }));
+      for (var x = -1.1; x <= 1.11; x += 0.44) out.push(L([[x, 0, 0], [x, 0, z]], { a: 0.7 }));    // piers
+      [-w, w].forEach(function (x) { out.push(L([[x, -L1, 0], [x, L1, 0]], { a: 0.75 })); });       // the road below
+      var loop = [], ramp = [];
+      for (var k = 0; k <= 40; k++) {                                    // loop ramp, rising to the deck
+        var a = -Math.PI / 2 + k / 40 * Math.PI * 1.5;
+        loop.push([0.48 + Math.cos(a) * 0.32, -0.48 + Math.sin(a) * 0.32, z * k / 40]);
+      }
+      out.push(L(loop, { w: 1 }));
+      for (var r = 0; r <= 10; r++) ramp.push([0.48 + r * 0.06, -w - (10 - r) * 0.01, z * r / 10]);
+      out.push(L(ramp, { a: 0.6 }));
+      for (var c = 0; c < 6; c++) {                                      // cars
+        var u = frac(t * (c % 2 ? 0.06 : -0.05) + c / 6), xx = lerp(-L1, L1, u), yy = c % 2 ? -w / 2 : w / 2;
+        out.push(L([[xx - 0.05, yy, z + 0.01], [xx + 0.05, yy, z + 0.01]], { c: "accent", w: 2.2 }));
+      }
+      var uc = frac(t * 0.07), p = loop[Math.min(40, Math.round(uc * 40))];
+      out.push(D([p[0], p[1], p[2] + 0.01], { c: "accent", r: 2.6 }));
+      for (var d = 0; d < 3; d++) { var v = frac(t * 0.05 + d / 3), yv = lerp(-L1, L1, v); out.push(L([[w / 2 * (d % 2 ? 1 : -1), yv - 0.05, 0.005], [w / 2 * (d % 2 ? 1 : -1), yv + 0.05, 0.005]], { c: "accent", w: 2 })); }
+      return out;
+    }
+  };
+
+  /* A milestone or award: a medal on its ribbon, turning slowly */
+  ART.award = {
+    view: { el: 0.12, spin: 0.35, zoom: 0.4, yc: 0.7 },
+    step: function (t) {
+      var out = [], cz = 0.55, R = 0.42;
+      function ring(r, y) { var pts = []; for (var k = 0; k < 40; k++) { var a = k / 40 * TAU; pts.push([Math.cos(a) * r, y, cz + Math.sin(a) * r]); } return pts; }
+      out.push(L(ring(R, 0.03), { closed: true, w: 1.3 }));
+      out.push(L(ring(R, -0.03), { closed: true, a: 0.5 }));
+      out.push(L(ring(R * 0.72, 0.035), { closed: true, a: 0.6 }));
+      var star = [];
+      for (var s = 0; s < 10; s++) { var a = -Math.PI / 2 + s / 10 * TAU, rr = s % 2 ? R * 0.22 : R * 0.5; star.push([Math.cos(a) * rr, 0.04, cz - Math.sin(a) * rr]); }
+      out.push(L(star, { closed: true, c: "accent", w: 1.4 }));
+      out.push(L([[-0.08, 0, cz + R], [-0.3, 0, cz + R + 0.75], [-0.12, 0, cz + R + 0.75], [0.04, 0, cz + R + 0.1]], { a: 0.8 }));
+      out.push(L([[0.08, 0, cz + R], [0.3, 0, cz + R + 0.75], [0.12, 0, cz + R + 0.75], [-0.04, 0, cz + R + 0.1]], { a: 0.8 }));
+      return out;
+    }
+  };
+
   var DEF = { az: -0.65, el: 0.5, spin: 0.08, zoom: 0.4, yc: 0.55 };
   var sketches = [], raf = null;
 
@@ -497,6 +859,8 @@
     this.accent = cs.getPropertyValue("--cover-accent").trim() || "#c4512f";
     this.paper = cs.getPropertyValue("--cover-paper").trim() || cs.getPropertyValue("--cover-bg").trim() || "#fff";
     this.size = parseFloat(cs.getPropertyValue("--cover-art-scale")) || 0.5;
+    // --cover-center: 1 centres the drawing in its box (timeline circles); otherwise it sits bottom left
+    this.center = cs.getPropertyValue("--cover-center").trim() === "1";
   };
   Sketch.prototype.resize = function () {
     // offset sizes ignore the 3D turn of the book, so a closed book still measures true
@@ -531,7 +895,8 @@
   };
   Sketch.prototype.draw = function (now) {
     // time runs at the drawing's own speed and never jumps when the speed changes
-    if (this.last != null) this.clock += Math.min(0.1, (now - this.last) / 1000) * this.style.speed;
+    // (a frame's timestamp can be a little older than the last draw, so never step back)
+    if (this.last != null) this.clock += Math.max(0, Math.min(0.1, (now - this.last) / 1000)) * this.style.speed;
     this.last = now;
     var t = this.clock, f = this.frameItems(t), items = f.items, v = f.v, sty = this.style;
     if (this.minX === undefined) this.measure();
@@ -539,6 +904,7 @@
     // fit the whole motion inside the box, then anchor it bottom left
     var zoom = Math.min((w - 2 * pad) / this.spanX, (h - 2 * pad) / this.spanY) * this.size;
     var ox = pad - this.minX * zoom, oy = h - pad - this.maxY * zoom;
+    if (this.center) { ox = (w - this.spanX * zoom) / 2 - this.minX * zoom; oy = (h + this.spanY * zoom) / 2 - this.maxY * zoom; }
     function pr(p) { var q = f.pr(p); return [ox + q[0] * zoom, oy + q[1] * zoom]; }
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
@@ -614,6 +980,8 @@
     unmount: function (canvas) { sketches = sketches.filter(function (s) { return s.canvas !== canvas; }); },
     /* animate several at once (used by the site manager preview) */
     activate: function (canvas) { sketches.forEach(function (s) { if (s.canvas === canvas) s.active = true; }); kick(); },
+    /* stop one drawing (it keeps its last frame), for example when it scrolls out of view */
+    deactivate: function (canvas) { sketches.forEach(function (s) { if (s.canvas === canvas) s.active = false; }); },
     mount: function (canvas, type, i, style) {
       var s = new Sketch(canvas, type, i || 0, style);
       sketches.push(s); s.draw(performance.now());
@@ -629,7 +997,23 @@
       sketches.forEach(function (s) { s.readColors(); s.resize(); s.draw(now); });
       kick();
     },
-    ART: ART
+    ART: ART,
+    /* names the tools show for each drawing */
+    LABELS: {
+      lego: "Modules on water (Lego City)", flyover: "Deck on piers (Space Under Flyover)",
+      healing: "Planted frame (Natural Healing)", homestead: "Round huts (Sundar Bari)",
+      interior: "Double height room (IDA Interior)", graph: "Node graph (Grasshopper)",
+      web: "Browser window", repo: "Branch and files", tower: "Rising floor plates", plan: "Site plan with route",
+      target2plan: "Rooms and zone graph (Target2Plan)", kybele: "Greenhouse with vines (Kybele)",
+      fabrication: "Triangulated screen (Fabrication)", simulation: "Mud wall dwelling with airflow (Simulation)",
+      handloom: "Bamboo frame and loom (Handloom Workers)", roofing: "Sawtooth roof with north light (Metal Roofing)",
+      gallery: "Voronoi barrel shell (Architect's Center)", loft: "Twisted loft (Workshop Sessions)",
+      sentience: "Eye on legs (Sentience)", residence: "Extended slabs and south wind (Shakharia)",
+      renovation: "New floor on old columns (Mazharul)", hotel: "Slab block with a section plane (Golf Hotel)",
+      courtyard: "Brick walls around courts (Hasan Residence)", office: "Desks under linear lights (ARI Office)",
+      restaurant: "Booths and doodle walls (Gulshan-1)", transport: "Expressway and loop ramp (Transport)",
+      award: "Medal on a ribbon (milestone)"
+    }
   };
   document.addEventListener("visibilitychange", kick);
 })();

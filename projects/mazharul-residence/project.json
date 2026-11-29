@@ -1,0 +1,58 @@
+{
+  "title": "Mazharul Residence Renovation",
+  "subtitle": "Opening a half built house to light, air and a marshland view",
+  "category": "Residential",
+  "shelf": {
+    "art": "renovation",
+    "tone": "mid",
+    "spine": "Mazharul Residence"
+  },
+  "meta": [
+    [
+      "Site",
+      "Tangail, Bangladesh"
+    ],
+    [
+      "Scope",
+      "Renovation after the ground floor and the first floor columns were built"
+    ]
+  ],
+  "intro": "The renovation began with the ground floor already built and the first floor columns in place. The first aim was natural ventilation, by opening up the north and south facades.\n\nTo the north lies a marshland, and it became part of the house: large north openings frame the view and bring in soft diffuse light without solar heat. The living room was rebuilt around double height glazing, with uninterrupted sightlines between the rooms and out to the landscape.",
+  "blocks": [
+    {
+      "type": "gallery",
+      "columns": 2,
+      "joined": true,
+      "items": [
+        {
+          "src": "01.webp",
+          "alt": "First floor plan with dimensions"
+        },
+        {
+          "src": "02.webp",
+          "alt": "Toilet renovation details and views"
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "heading": "Toilets and living",
+      "body": "The toilets were redesigned with frameless glass, warm indirect light and simple finishes, turning utilitarian rooms into private, calm ones. In the double height living room, neutral surfaces and layered seating carry the north light deep inside without glare."
+    },
+    {
+      "type": "gallery",
+      "columns": 2,
+      "joined": true,
+      "items": [
+        {
+          "src": "03.webp",
+          "alt": "Ground floor plan and living area views"
+        },
+        {
+          "src": "04.webp",
+          "alt": "The living area and visual connectivity"
+        }
+      ]
+    }
+  ]
+}

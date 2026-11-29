@@ -1,7 +1,9 @@
-/* Site manager: add, edit, order and remove works; edit the top bar and site
-   settings; then download the changed files to upload to the repository.
-   Nothing is sent anywhere. Work in progress is kept in this browser until you
-   download or discard it. */
+/* Site manager: add, edit and remove works (projects, websites, repositories),
+   choose where each appears (on the shelf, on the timeline, or hidden), pick
+   which of the three front page styles is live, and edit the top bar and site
+   settings. The arrangement of each front page style is in the layout editor.
+   Nothing is sent anywhere: work in progress stays in this browser until you
+   download the zip of changed files and upload it on GitHub (assets/repo.js). */
 (function () {
   "use strict";
 
@@ -9,26 +11,20 @@
   var DRAFT_KEY = "works-manager-draft-v1";
   var IMG_EXT = /\.(webp|jpe?g|png|gif|avif|svg)$/i;
 
-  var ART_LABELS = {
-    lego: "Modules on water (Lego City)", flyover: "Deck on piers (Space Under Flyover)",
-    healing: "Planted frame (Natural Healing)", homestead: "Round huts (Sundar Bari)",
-    interior: "Double height room (IDA Interior)", graph: "Node graph (Grasshopper)",
-    web: "Browser window", repo: "Branch and files", tower: "Rising floor plates", plan: "Site plan with route",
-    target2plan: "Rooms and zone graph (Target2Plan)", kybele: "Greenhouse with vines (Kybele)",
-    fabrication: "Triangulated screen (Fabrication)", simulation: "Mud wall dwelling with airflow (Simulation)"
-  };
+  var ART_LABELS = (window.Covers && window.Covers.LABELS) || {};
   var TYPES = {
     project: { label: "Project", hint: "A folder in this repository with its own project page: images, text, video." },
     website: { label: "Website", hint: "Any web address. The book opens that site." },
     repository: { label: "Repository", hint: "A GitHub repository. Details can be filled from GitHub." },
     remote: { label: "Project from another site", hint: "A project.json published elsewhere, such as another GitHub Pages repository. It opens on this site's project page." }
   };
-  var CATEGORIES = ["Competition", "Thesis", "Professional", "Research", "Visualization", "Website", "Repository", "Tool", "Teaching"];
+  var CATEGORIES = ["Academic", "Competition", "Thesis", "Professional", "Residential", "Interior", "Research", "Fabrication", "Visualization", "Website", "Repository", "Tool", "Teaching"];
   var BLOCK_TYPES = { image: "Image", gallery: "Gallery", text: "Text", quote: "Quote", video: "Video", embed: "Embedded page", links: "Links", spacer: "Spacer" };
 
   /* ---------- state ---------- */
   var st = {
     live: null,          // site.json as published (normalised)
+    liveRaw: null,       // site.json as published, exactly as read
     liveText: "",        // site.json text as published
     site: null,          // site.json being edited
     liveProjects: {},    // slug -> project.json as published
@@ -77,13 +73,23 @@
     return it;
   }
 
-  function placement(e) {
-    if (e.hidden) return "hidden";
-    return st.site.carousel.indexOf(entryId(e)) > -1 ? "book" : "list";
+  function placement(e) { return e.hidden ? "hidden" : "shown"; }
+  function onShelf(e) { return st.site.carousel.indexOf(entryId(e)) > -1; }
+  function timelineItems() { var t = st.site.timeline = st.site.timeline || { title: "Timeline", phases: [], items: [] }; if (!Array.isArray(t.items)) t.items = []; return t.items; }
+  function onTimeline(e) { var id = entryId(e); return timelineItems().some(function (it) { return it.work === id; }); }
+  function cardsWith(e) { var id = entryId(e); return ((st.site.contents || {}).cards || []).filter(function (c) { return (c.works || []).indexOf(id) > -1; }); }
+  function setShelf(e, on) {
+    var id = entryId(e), c = st.site.carousel, at = c.indexOf(id);
+    if (on && at < 0) c.push(id); if (!on && at > -1) c.splice(at, 1);
+  }
+  function setTimeline(e, on) {
+    var id = entryId(e), items = timelineItems();
+    if (on && !onTimeline(e)) items.push({ id: id, work: id, size: "m" });
+    if (!on) st.site.timeline.items = items.filter(function (it) { return it.work !== id; });
   }
 
   /* ---------- output files ---------- */
-  var SITE_ORDER = ["name", "repo", "tagline", "shelfTitle", "front", "autoplaySeconds", "showIndex", "nav", "works", "carousel", "contents", "about", "footer"];
+  var SITE_ORDER = ["name", "repo", "tagline", "shelfTitle", "front", "autoplaySeconds", "showIndex", "nav", "works", "carousel", "contents", "timeline", "about", "footer", "covers", "book"];
   function siteOut() {
     var src = st.site, out = {};
     SITE_ORDER.forEach(function (k) { if (src[k] !== undefined) out[k] = src[k]; });
@@ -95,7 +101,7 @@
   function changes() {
     var files = {};
     var siteText = pretty(siteOut());
-    if (siteText !== st.liveText) files["content/site.json"] = { text: siteText, why: "Works, shelf order, top bar or settings" };
+    if (siteText !== st.liveText) files["content/site.json"] = { text: siteText, why: "Works, front page, top bar or settings" };
     Object.keys(st.projects).forEach(function (slug) {
       if (st.removed[slug]) return;
       var inUse = st.site.works.some(function (e) { return e.project === slug; });
@@ -149,16 +155,17 @@
   }
 
   function load() {
-    return window.GH.read("content/site.json").then(function (text) {
+    return window.Repo.read("content/site.json").then(function (text) {
       if (text == null) throw new Error("content/site.json not found");
       var raw = JSON.parse(text);
-      if (raw.repo) window.GH.setFallbackRepo(raw.repo);
+      window.Repo.setName(raw.repo);
+      st.liveRaw = raw;
       st.live = normalise(raw);
       st.liveText = text;
       st.site = clone(st.live);
       return Promise.all(st.site.works.map(function (e) {
         var t = typeOf(e);
-        if (t === "project") return window.GH.read("projects/" + e.project + "/project.json").then(function (txt) {
+        if (t === "project") return window.Repo.read("projects/" + e.project + "/project.json").then(function (txt) {
           if (txt == null) throw new Error("missing");
           var p = JSON.parse(txt);
           st.liveProjects[e.project] = p; st.projects[e.project] = clone(p);
@@ -246,7 +253,7 @@
   function render() {
     $$("[data-tab]").forEach(function (b) { b.setAttribute("aria-current", b.dataset.tab === st.tab ? "page" : "false"); });
     var main = $("[data-main]");
-    ({ works: renderWorks, front: renderFront, shelf: renderShelf, topbar: renderTopbar, settings: renderSettings, download: renderDownload })[st.tab](main);
+    ({ works: renderWorks, front: renderFront, topbar: renderTopbar, settings: renderSettings, download: renderDownload })[st.tab](main);
     status();
   }
   document.addEventListener("click", function (e) {
@@ -261,7 +268,7 @@
   function renderWorks(main) {
     var works = st.site.works;
     main.innerHTML =
-      '<div class="m-head"><div><h1>Works</h1><p class="m-muted">Everything on the site, in work list order. Drag a row or use the arrows to reorder. Placement decides whether a work is a book on the shelf, in the work list only, or hidden.</p></div>' +
+      '<div class="m-head"><div><h1>Works</h1><p class="m-muted">Everything on the site, in work list order. Drag a row or use the arrows to reorder. <strong>Shelf</strong> and <strong>Timeline</strong> put a work on those front page styles; the order and look of each style is arranged in the <a href="layout.html">layout editor</a>.</p></div>' +
       '<button type="button" class="m-btn m-primary" data-add>Add a work</button></div>' +
       (works.length ? '<ol class="m-rows" data-list>' + works.map(function (e, i) {
         var it = info(e), t = typeOf(e), p = placement(e);
@@ -270,7 +277,12 @@
           '<span class="m-n">' + S.pad(i) + "</span>" +
           '<span class="m-main-cell"><strong>' + esc(it.title) + "</strong> " + typeBadge(t) +
           '<span class="m-sub">' + esc([it.category, it.year].filter(Boolean).join(" · ")) + (t === "project" ? ' · <code>projects/' + esc(e.project) + "</code>" : t === "remote" ? " · <code>" + esc(e.project) + "</code>" : " · " + esc(it.url || "")) + "</span></span>" +
-          select("place-" + i, [["book", "Book and work list"], ["list", "Work list only"], ["hidden", "Hidden"]], p, 'data-place="' + i + '" aria-label="Placement"') +
+          '<span class="m-where">' +
+          '<button type="button" class="m-where-btn" data-shelf="' + i + '" aria-pressed="' + onShelf(e) + '"' + (p === "hidden" ? " disabled" : "") + ' title="A book on the bookshelf">Shelf</button>' +
+          '<button type="button" class="m-where-btn" data-tl="' + i + '" aria-pressed="' + onTimeline(e) + '"' + (p === "hidden" ? " disabled" : "") + ' title="An item on the timeline, at its year">Timeline</button>' +
+          (cardsWith(e).length ? '<span class="m-where-card" title="Opened by these contents cards">Card: ' + esc(cardsWith(e).map(function (c) { return c.title; }).join(", ")) + "</span>" : "") +
+          "</span>" +
+          select("place-" + i, [["shown", "On the site"], ["hidden", "Hidden"]], p, 'data-place="' + i + '" aria-label="Shown or hidden"') +
           '<span class="m-row-btns">' +
           '<button type="button" class="m-icon" data-up="' + i + '" aria-label="Move up">&#8593;</button>' +
           '<button type="button" class="m-icon" data-down="' + i + '" aria-label="Move down">&#8595;</button>' +
@@ -282,6 +294,14 @@
     $("[data-add]", main).onclick = function () { openEditor(null); };
     $$("[data-place]", main).forEach(function (s) {
       s.onchange = function () { setPlacement(works[+s.dataset.place], s.value); saveDraft(); render(); };
+    });
+    $$("[data-shelf]", main).forEach(function (b) { b.onclick = function () { var e = works[+b.dataset.shelf]; setShelf(e, !onShelf(e)); saveDraft(); render(); }; });
+    $$("[data-tl]", main).forEach(function (b) {
+      b.onclick = function () {
+        var e = works[+b.dataset.tl], on = !onTimeline(e);
+        setTimeline(e, on); saveDraft(); render();
+        if (on && !info(e).year) toast("On the timeline. It has no year yet: give it one here (Edit) or in the layout editor.");
+      };
     });
     $$("[data-up]", main).forEach(function (b) { b.onclick = function () { if (moveIn(works, +b.dataset.up, -1)) { saveDraft(); render(); } }; });
     $$("[data-down]", main).forEach(function (b) { b.onclick = function () { if (moveIn(works, +b.dataset.down, 1)) { saveDraft(); render(); } }; });
@@ -296,16 +316,17 @@
     if (list) sortable(list, works, function () { saveDraft(); render(); });
   }
 
+  /* hidden takes a work off every front page and the work list; shown brings it back to the list */
   function setPlacement(e, p) {
-    var id = entryId(e), c = st.site.carousel, at = c.indexOf(id);
-    if (p === "hidden") e.hidden = true; else delete e.hidden;
-    if (p === "book" && at < 0) c.push(id);
-    if (p !== "book" && at > -1) c.splice(at, 1);
+    if (p === "hidden") { e.hidden = true; setShelf(e, false); } else delete e.hidden;
   }
 
   function removeWork(i) {
     var e = st.site.works[i], id = entryId(e), at = st.site.carousel.indexOf(id);
     if (at > -1) st.site.carousel.splice(at, 1);
+    // nothing on any front page may point at a work that is gone
+    if (st.site.timeline && Array.isArray(st.site.timeline.items)) st.site.timeline.items = st.site.timeline.items.filter(function (it) { return it.work !== id; });
+    ((st.site.contents || {}).cards || []).forEach(function (c) { if (c.works) c.works = c.works.filter(function (w) { return w !== id; }); });
     st.site.works.splice(i, 1);
     if (typeOf(e) === "project") {
       if (st.liveProjects[e.project]) st.removed[e.project] = true;
@@ -318,40 +339,6 @@
     Object.keys(st.blobs).forEach(function (p) {
       if (p.indexOf(prefix) === 0) { URL.revokeObjectURL(st.blobUrls[p]); delete st.blobs[p]; delete st.blobUrls[p]; }
     });
-  }
-
-  /* Shelf order: the carousel */
-  function renderShelf(main) {
-    var c = st.site.carousel, byId = {};
-    st.site.works.forEach(function (e) { byId[entryId(e)] = e; });
-    var gone = c.filter(function (id) { return !byId[id]; });
-    if (gone.length) { st.site.carousel = c = c.filter(function (id) { return byId[id]; }); saveDraft(); }
-    var off = st.site.works.filter(function (e) { return c.indexOf(entryId(e)) < 0 && !e.hidden; });
-    main.innerHTML =
-      '<div class="m-head"><div><h1>Shelf order</h1><p class="m-muted">The books on the front page carousel, left to right. This order is separate from the work list.</p></div></div>' +
-      '<div class="m-spines">' + c.map(function (id) {
-        var it = info(byId[id]), tone = it.shelf.tone && it.shelf.tone !== "auto" ? it.shelf.tone : ["light", "dark", "mid"][c.indexOf(id) % 3];
-        return '<span class="m-spine tone-' + esc(tone) + '"><span>' + esc(it.shelf.spine || it.title) + "</span></span>";
-      }).join("") + "</div>" +
-      (c.length ? '<ol class="m-rows" data-list>' + c.map(function (id, i) {
-        var it = info(byId[id]);
-        return '<li class="m-row" data-row="' + i + '"><span class="m-grip" aria-hidden="true">&#8942;&#8942;</span><span class="m-n">' + S.pad(i) + "</span>" +
-          '<span class="m-main-cell"><strong>' + esc(it.title) + "</strong> " + typeBadge(typeOf(byId[id])) + "</span>" +
-          '<span class="m-row-btns"><button type="button" class="m-icon" data-up="' + i + '" aria-label="Move left">&#8593;</button>' +
-          '<button type="button" class="m-icon" data-down="' + i + '" aria-label="Move right">&#8595;</button>' +
-          '<button type="button" class="m-btn m-small" data-off="' + i + '">Take off the shelf</button></span></li>';
-      }).join("") + "</ol>" : '<p class="m-empty">No books on the shelf.</p>') +
-      (off.length ? '<h2 class="m-h2">In the work list only</h2><ul class="m-rows">' + off.map(function (e) {
-        var it = info(e);
-        return '<li class="m-row"><span class="m-main-cell"><strong>' + esc(it.title) + "</strong> " + typeBadge(typeOf(e)) + "</span>" +
-          '<span class="m-row-btns"><button type="button" class="m-btn m-small" data-on="' + attr(entryId(e)) + '">Put on the shelf</button></span></li>';
-      }).join("") + "</ul>" : "");
-    $$("[data-up]", main).forEach(function (b) { b.onclick = function () { if (moveIn(c, +b.dataset.up, -1)) { saveDraft(); render(); } }; });
-    $$("[data-down]", main).forEach(function (b) { b.onclick = function () { if (moveIn(c, +b.dataset.down, 1)) { saveDraft(); render(); } }; });
-    $$("[data-off]", main).forEach(function (b) { b.onclick = function () { c.splice(+b.dataset.off, 1); saveDraft(); render(); }; });
-    $$("[data-on]", main).forEach(function (b) { b.onclick = function () { c.push(b.dataset.on); saveDraft(); render(); }; });
-    var list = $("[data-list]", main);
-    if (list) sortable(list, c, function () { saveDraft(); render(); });
   }
 
   /* Top bar links */
@@ -386,83 +373,34 @@
     if (list) sortable(list, nav, function () { saveDraft(); render(); });
   }
 
-  /* Front page: one click between the bookshelf and the contents cards, and the cards themselves */
+  /* Front page: which of the three styles visitors see; each is arranged in the layout editor */
+  var STYLE_TEXT = {
+    shelf: "Books turning on a shelf, one open at a time, with its drawn cover.",
+    contents: "Numbered cards with a grey block and a line drawing, like a contents page.",
+    timeline: "Works by year, hanging from a time bar on dashed lines, in accent circles."
+  };
   function renderFront(main) {
-    var s = st.site, mode = s.front === "contents" ? "contents" : "shelf";
-    var conf = s.contents = s.contents || { title: "Contents", cards: [] };
-    if (!Array.isArray(conf.cards)) conf.cards = [];
-    var cards = conf.cards, works = s.works;
-    var arts = Object.keys(ART_LABELS).filter(function (k) { return window.Covers && window.Covers.has(k); }).map(function (k) { return [k, ART_LABELS[k]]; });
-    function choice(v, title, text) {
-      return '<button type="button" class="m-front-opt' + (mode === v ? " is-on" : "") + '" data-front="' + v + '" aria-pressed="' + (mode === v) + '">' +
-        '<span class="m-front-pic m-front-' + v + '" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><strong>' + title + "</strong><span>" + text + "</span></button>";
-    }
+    var s = st.site, live = S.liveFront(s), works = s.works.filter(function (e) { return !e.hidden; });
+    var cards = ((s.contents || {}).cards || []).length, tl = timelineItems().length, books = s.carousel.length;
+    var counts = { shelf: books + (books === 1 ? " book" : " books"), contents: cards + (cards === 1 ? " card" : " cards"), timeline: tl + (tl === 1 ? " item" : " items") };
     main.innerHTML =
-      '<div class="m-head"><div><h1>Front page</h1><p class="m-muted">Pick the layout of the home page. Both keep their settings, so you can switch back at any time. Publish to make the change live.</p></div>' +
-      '<div class="m-head-btns"><a class="m-btn" href="index.html?front=' + mode + '" target="_blank" rel="noopener">Preview the published site</a></div></div>' +
-      '<div class="m-front-opts">' + choice("shelf", "Bookshelf", "Books turning on a shelf. Order in Shelf order.") + choice("contents", "Contents cards", "Numbered cards with a drawing, like a contents page.") + "</div>" +
-      '<h2 class="m-h2">Contents cards</h2>' +
-      '<div class="m-form m-grid2">' + field("Heading", input("ct-title", conf.title, 'data-ct-title placeholder="Contents"'), "Top right, above the cards.") + "</div>" +
-      (cards.length ? '<ol class="m-rows" data-list>' + cards.map(function (c, i) {
-        var picked = c.works || [];
-        return '<li class="m-row m-ct-row" data-row="' + i + '"><span class="m-grip" aria-hidden="true">&#8942;&#8942;</span><span class="m-n">' + (i + 1) + ".</span>" +
-          '<div class="m-ct-body">' +
-          '<div class="m-ct-line">' + field("Title", input("ct-t" + i, c.title, 'data-ct="' + i + '" data-k="title"'), "", "m-grow-2") +
-          field("Drawing", select("ct-a" + i, arts, c.art, 'data-ct="' + i + '" data-k="art"'), "", "m-grow-1") + "</div>" +
-          field("Lines under the title (one per line, up to three)", area("ct-l" + i, (c.lines || []).join("\n"), 3, 'data-ct="' + i + '" data-k="lines"'), "Empty with nothing to open shows In preparation.") +
-          '<div class="m-field"><span class="m-label">Opens</span><div class="m-chips">' + works.map(function (e) {
-            var id = entryId(e), on = picked.indexOf(id) >= 0;
-            return '<label class="m-chip' + (on ? " is-on" : "") + '"><input type="checkbox" data-ct-work="' + i + '" value="' + attr(id) + '"' + (on ? " checked" : "") + "><span>" + esc(info(e).title || id) + "</span></label>";
-          }).join("") + '</div><span class="m-hint">One work opens it directly; several open a page of their own cards.</span></div>' +
-          field("Or a web address", input("ct-u" + i, c.url, 'data-ct="' + i + '" data-k="url" placeholder="https://"'), "Used instead of the works when filled.") +
-          "</div>" +
-          '<span class="m-row-btns"><button type="button" class="m-icon" data-up="' + i + '" aria-label="Move up">&#8593;</button>' +
-          '<button type="button" class="m-icon" data-down="' + i + '" aria-label="Move down">&#8595;</button>' +
-          '<button type="button" class="m-btn m-small m-ghost-bad" data-del="' + i + '">Remove</button></span></li>';
-      }).join("") + "</ol>" : '<p class="m-empty">No cards yet.</p>') +
-      '<p><button type="button" class="m-btn m-primary" data-addcard>Add a card</button></p>';
-
-    $$("[data-front]", main).forEach(function (b) { b.onclick = function () { s.front = b.dataset.front; saveDraft(); render(); toast(b.dataset.front === "contents" ? "Front page: contents cards" : "Front page: bookshelf"); }; });
-    $("[data-ct-title]", main).oninput = function () { conf.title = this.value; saveDraft(); };
-    $$("[data-ct]", main).forEach(function (inp) {
-      inp.oninput = inp.onchange = function () {
-        var c = cards[+inp.dataset.ct], k = inp.dataset.k;
-        if (k === "lines") c.lines = inp.value.split("\n").map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 3);
-        else if (k === "url") { if (inp.value.trim() && inp.value.trim() !== "https://") c.url = inp.value.trim(); else delete c.url; }
-        else c[k] = inp.value;
-        if (k === "title" && /^card-\d+$/.test(c.id || "") && inp.value.trim()) c.id = uniqueCardId(slugify(inp.value), c);
-        saveDraft();
-      };
-    });
-    $$("[data-ct-work]", main).forEach(function (cb) {
-      cb.onchange = function () {
-        var c = cards[+cb.dataset.ctWork], list = c.works = c.works || [];
-        var at = list.indexOf(cb.value);
-        if (cb.checked && at < 0) list.push(cb.value); else if (!cb.checked && at >= 0) list.splice(at, 1);
-        cb.parentNode.classList.toggle("is-on", cb.checked); saveDraft();
-      };
-    });
-    $("[data-addcard]", main).onclick = function () {
-      var n = 1; while (cards.some(function (c) { return c.id === "card-" + n; })) n++;
-      cards.push({ id: "card-" + n, title: "", art: "web", lines: [], works: [] }); saveDraft(); render();
-      var t = $$('[data-k="title"]', main); if (t.length) t[t.length - 1].focus();
-    };
-    $$("[data-up]", main).forEach(function (b) { b.onclick = function () { if (moveIn(cards, +b.dataset.up, -1)) { saveDraft(); render(); } }; });
-    $$("[data-down]", main).forEach(function (b) { b.onclick = function () { if (moveIn(cards, +b.dataset.down, 1)) { saveDraft(); render(); } }; });
-    $$("[data-del]", main).forEach(function (b) {
-      b.onclick = function () {
-        if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Sure? Remove"; setTimeout(function () { if (b.isConnected) { b.dataset.sure = ""; b.textContent = "Remove"; } }, 3000); return; }
-        cards.splice(+b.dataset.del, 1); saveDraft(); render();
-      };
-    });
-    var list = $("[data-list]", main);
-    if (list) sortable(list, cards, function () { saveDraft(); render(); });
+      '<div class="m-head"><div><h1>Front page</h1><p class="m-muted">The home page takes one of three styles. Each keeps its own arrangement, so you can switch at any time; the change goes live when you upload. To look at a style without changing anything, add <code>?front=shelf</code>, <code>?front=contents</code> or <code>?front=timeline</code> to the address.</p></div></div>' +
+      '<div class="m-front-opts">' + ["shelf", "contents", "timeline"].map(function (m) {
+        return '<div class="m-front-opt' + (m === live ? " is-on" : "") + '">' +
+          '<span class="m-front-pic m-front-' + m + '" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>' +
+          "<strong>" + S.FRONT_NAMES[m] + '</strong><span class="m-front-text">' + STYLE_TEXT[m] + "</span>" +
+          '<span class="m-front-count">' + counts[m] + "</span>" +
+          '<span class="m-front-btns">' + (m === live ? '<span class="m-front-live">Front page now</span>' : '<button type="button" class="m-btn m-small" data-front="' + m + '">Make it the front page</button>') +
+          '<a class="m-btn m-small" href="layout.html?front=' + m + '">Arrange</a><a class="m-btn m-small" href="index.html?front=' + m + '" target="_blank" rel="noopener">Preview the published</a></span></div>';
+      }).join("") + "</div>" +
+      '<h2 class="m-h2">Where each work appears</h2><p class="m-muted">Shelf and Timeline can be switched for each work in the Works tab. Cards gather works by theme and are set in the layout editor.</p>' +
+      '<table class="m-table m-table-left"><thead><tr><th>Work</th><th>Shelf</th><th>Timeline</th><th>Cards</th></tr></thead><tbody>' + works.map(function (e) {
+        var it = info(e), c = cardsWith(e);
+        return "<tr><td>" + esc(it.title) + "</td><td>" + (onShelf(e) ? "yes" : "") + "</td><td>" + (onTimeline(e) ? (it.year || timelineYear(e) || "no year") : "") + "</td><td>" + esc(c.map(function (x) { return x.title; }).join(", ")) + "</td></tr>";
+      }).join("") + "</tbody></table>";
+    $$("[data-front]", main).forEach(function (b) { b.onclick = function () { s.front = b.dataset.front; saveDraft(); render(); toast("Front page: " + S.FRONT_NAMES[b.dataset.front].toLowerCase() + ", once uploaded"); }; });
   }
-  function uniqueCardId(base, self) {
-    var cards = st.site.contents.cards, id = base || "card", n = 1;
-    while (cards.some(function (c) { return c !== self && c.id === id; })) id = base + "-" + (++n);
-    return id;
-  }
+  function timelineYear(e) { var id = entryId(e), it = timelineItems().filter(function (x) { return x.work === id; })[0]; return it && it.year ? String(it.year) : ""; }
 
   function navWarn(h) {
     if (!h || h === "https://") return "Add the address.";
@@ -474,16 +412,14 @@
   function renderSettings(main) {
     var s = st.site;
     main.innerHTML =
-      '<div class="m-head"><div><h1>Site settings</h1><p class="m-muted">Name, footer and front page behaviour.</p></div></div>' +
+      '<div class="m-head"><div><h1>Site settings</h1><p class="m-muted">Name, footer and the repository. The shelf\'s speed and the Work list button are in the <a href="layout.html?front=shelf">layout editor</a>.</p></div></div>' +
       '<div class="m-form m-grid2">' +
       field("Name", input("name", s.name), "Top left of every page.") +
       field("Tagline", input("tagline", s.tagline), "Used in the browser tab title.") +
       field("About (footer)", area("about", s.about, 3), "Shown at the bottom left. **bold**, *italic* and [links](https://...) work.", "m-span2") +
       field("Footer name", input("footer", s.footer), "Bottom right, before the year.") +
       field("Shelf title", input("shelfTitle", s.shelfTitle), "Not shown; read aloud by screen readers.") +
-      field("Autoplay (seconds per book)", input("autoplaySeconds", s.autoplaySeconds, 'type="number" min="0" step="0.5"'), "0 turns autoplay off.") +
-      field("Repository", input("repo", s.repo, 'placeholder="ShafiArch/works_shafi"'), "Lets this tool list the images already in a project folder.") +
-      '<label class="m-check m-span2"><input type="checkbox" name="showIndex"' + (s.showIndex !== false ? " checked" : "") + "> Show the Work list button under the shelf</label>" +
+      field("Repository", input("repo", s.repo, 'placeholder="ShafiArch/works_shafi"'), "Where the tools read the files from, and where the zip is uploaded.") +
       "</div>";
     $$("input, textarea", main).forEach(function (inp) {
       inp.oninput = inp.onchange = function () {
@@ -548,98 +484,52 @@
     var files = changes(), paths = Object.keys(files).sort(), c = check();
     var removed = Object.keys(st.removed).filter(function (s) { return st.removed[s]; });
     main.innerHTML =
-      '<div class="m-head"><div><h1>Review and publish</h1><p class="m-muted">Only the files that changed are included. <strong>Publish</strong> commits them straight to GitHub; the zip is the manual way.</p></div></div>' +
-      (c.errs.length ? '<div class="m-alert is-bad"><strong>Fix before publishing</strong><ul>' + c.errs.map(function (e) { return "<li>" + esc(e) + "</li>"; }).join("") + "</ul></div>" : "") +
+      '<div class="m-head"><div><h1>Review and download</h1><p class="m-muted">Only the files that changed go into the zip, and in <code>content/site.json</code> only the parts you changed: the rest keeps what is on GitHub, so the tools never undo each other.</p></div></div>' +
+      (c.errs.length ? '<div class="m-alert is-bad"><strong>Fix before downloading</strong><ul>' + c.errs.map(function (e) { return "<li>" + esc(e) + "</li>"; }).join("") + "</ul></div>" : "") +
       (c.warns.length ? '<div class="m-alert"><strong>Worth a look</strong><ul>' + c.warns.map(function (e) { return "<li>" + esc(e) + "</li>"; }).join("") + "</ul>" +
         (c.dashes ? '<button type="button" class="m-btn m-small" data-fixdash>Replace long dashes with commas</button>' : "") + "</div>" : "") +
       (paths.length ? '<table class="m-table"><thead><tr><th>File</th><th>Change</th><th>Size</th><th></th></tr></thead><tbody>' + paths.map(function (p) {
         var f = files[p], size = f.blob ? f.blob.size : new Blob([f.text]).size;
         return "<tr><td><code>" + esc(p) + "</code></td><td>" + esc(f.why) + "</td><td>" + fmtSize(size) + '</td><td><button type="button" class="m-btn m-small" data-one="' + attr(p) + '">Download</button></td></tr>';
       }).join("") + "</tbody></table>" +
-        '<div class="m-download"><button type="button" class="m-btn m-primary m-big" data-publish' + (c.errs.length ? " disabled" : "") + ">Publish to GitHub</button>" +
-        '<button type="button" class="m-btn" data-zip' + (c.errs.length ? " disabled" : "") + '>Download changes (.zip)</button>' +
-        '<span class="m-muted">' + paths.length + " file" + (paths.length === 1 ? "" : "s") + "</span></div>" : '<p class="m-empty">Nothing has changed yet.</p>') +
+        '<div class="m-download"><button type="button" class="m-btn m-primary m-big" data-zip' + (c.errs.length ? " disabled" : "") + ">Download changes (.zip)</button>" +
+        '<span class="m-muted">' + paths.length + " file" + (paths.length === 1 ? "" : "s") + ". The next window shows how to upload them.</span></div>" : '<p class="m-empty">Nothing has changed yet.</p>') +
       (removed.length ? '<div class="m-alert"><strong>Folders of removed projects</strong><p>' + removed.map(function (s) { return "<code>projects/" + esc(s) + "/</code>"; }).join(", ") + "</p>" +
-        '<label class="m-check"><input type="checkbox" data-delfolders' + (st.deleteFolders !== false ? " checked" : "") + "> Delete these folders when publishing</label>" +
-        '<p class="m-hint">With the zip, delete them by hand on GitHub (open the folder, then the file menu, Delete directory).</p></div>' : "") +
-      '<h2 class="m-h2">' + (window.GH.connected() ? "Uploading by hand (without Publish)" : "Uploading to GitHub by hand") + '</h2><ol class="m-steps">' +
-      "<li>Unzip the download. You get a <code>content</code> folder and, if projects changed, a <code>projects</code> folder.</li>" +
-      "<li>Open the repository on GitHub" + (st.repo ? ' (<a href="https://github.com/' + esc(st.repo) + '" target="_blank" rel="noopener">github.com/' + esc(st.repo) + "</a>)" : "") + ", then <strong>Add file</strong>, <strong>Upload files</strong>.</li>" +
-      "<li>Drag the unzipped folders (not the zip itself) into the page. Files with the same path are replaced.</li>" +
-      "<li>Write a short message such as <em>Add new project</em> and press <strong>Commit changes</strong>.</li>" +
-      "<li>The site updates in a minute or two. If it does not, open the Actions tab and re run the pages job.</li></ol>" +
-      '<p class="m-muted">After uploading, press <strong>Discard changes</strong> at the top to clear this draft.</p>';
+        '<p class="m-hint">An upload cannot delete files. After uploading, delete these folders on GitHub if you no longer need them: open the folder, then the menu (three dots), <strong>Delete directory</strong>, and commit.</p></div>' : "") +
+      '<h2 class="m-h2">How the upload works</h2><ol class="m-steps">' +
+      "<li><strong>Download changes</strong> compares your draft with GitHub, then saves a zip with only the changed files.</li>" +
+      '<li>Unzip it and drag the folders it holds into <a href="https://github.com/' + esc(window.Repo.name()) + '/upload/main" target="_blank" rel="noopener">the upload page of ' + esc(window.Repo.name()) + "</a>, then <strong>Commit changes</strong>.</li>" +
+      "<li>Back here, press <strong>I have uploaded it</strong>. The tool checks GitHub and clears your draft. The site updates in about a minute.</li></ol>" +
+      '<p class="m-muted">Images you added live only in this tab until you download them, so download before closing it.</p>';
     var zip = $("[data-zip]", main);
-    if (zip) zip.onclick = function () { downloadZip(files); };
-    var pub = $("[data-publish]", main);
-    if (pub) pub.onclick = publishNow;
-    var df = $("[data-delfolders]", main);
-    if (df) df.onchange = function () { st.deleteFolders = df.checked; };
+    if (zip) zip.onclick = downloadNow;
     $$("[data-one]", main).forEach(function (b) {
       b.onclick = function () { var f = files[b.dataset.one]; save(f.blob || new Blob([f.text], { type: "application/json" }), b.dataset.one.split("/").pop()); };
     });
     var fd = $("[data-fixdash]", main);
     if (fd) fd.onclick = function () { fixDashes(); render(); toast("Long dashes replaced"); };
   }
-  /* ---------- publish straight to GitHub ---------- */
-  function ownedPart(site) {
-    var c = normalise(site); delete c.covers; delete c.book;
-    return pretty(c);
-  }
-  function publishNow() {
-    var files = changes(), paths = Object.keys(files).sort();
+  /* ---------- download: merge with GitHub, zip, guide the upload ---------- */
+  function downloadNow() {
+    var files = changes(), json = [], other = [];
+    Object.keys(files).sort().forEach(function (p) {
+      var f = files[p];
+      if (p === "content/site.json") json.push({ path: p, base: st.liveRaw, mine: siteOut(), why: f.why });
+      else if (/project\.json$/.test(p)) { var slug = p.split("/")[1]; json.push({ path: p, base: st.liveProjects[slug] || null, mine: st.projects[slug], why: f.why }); }
+      else other.push({ path: p, blob: f.blob, why: f.why });
+    });
     var removed = Object.keys(st.removed).filter(function (s) { return st.removed[s] && !st.site.works.some(function (e) { return e.project === s; }); });
-    var merged = null;
-    window.GH.publish({
-      title: "Publish site changes",
-      message: publishMessage(paths),
-      build: function () {
-        var plan = { files: [], conflicts: [], notes: [] };
-        return window.GH.read("content/site.json").then(function (t) {
-          var remote = t ? JSON.parse(t) : {};
-          // this tool owns everything in site.json except the cover and book settings
-          merged = siteOut();
-          if (remote.covers) merged.covers = remote.covers; else delete merged.covers;
-          if (remote.book) merged.book = remote.book; else delete merged.book;
-          if (files["content/site.json"] || t == null) {
-            if (t != null && ownedPart(remote) !== ownedPart(st.live)) plan.conflicts.push("content/site.json: works, shelf order, top bar or settings");
-            if (!t || pretty(merged) !== t) plan.files.push({ path: "content/site.json", text: pretty(merged), why: "Works, shelf order, top bar or settings" });
-          }
-          return Promise.all(paths.filter(function (p) { return /project\.json$/.test(p); }).map(function (p) {
-            var slug = p.split("/")[1], before = st.liveProjects[slug];
-            return window.GH.read(p).then(function (rt) {
-              var now = rt == null ? null : pretty(JSON.parse(rt));
-              if (before ? now !== pretty(before) : now !== null) plan.conflicts.push(p + (before ? " was changed on GitHub" : " already exists on GitHub"));
-              plan.files.push({ path: p, text: files[p].text, why: files[p].why });
-            });
-          }));
-        }).then(function () {
-          paths.forEach(function (p) { if (files[p].blob) plan.files.push({ path: p, blob: files[p].blob, why: files[p].why }); });
-          if (!removed.length || st.deleteFolders === false || !window.GH.connected()) return;
-          return Promise.all(removed.map(function (slug) {
-            return window.GH.listTree("projects/" + slug + "/").then(function (list) {
-              list.forEach(function (path) { plan.files.push({ path: path, remove: true }); });
-            });
-          }));
-        }).then(function () { return plan; });
-      },
-      done: function (commit, plan) {
+    window.Repo.save({
+      tool: "site", title: publishMessage(Object.keys(files)), json: json, files: other,
+      notes: removed.length ? ["After uploading, delete these folders on GitHub by hand: " + removed.map(function (s) { return "<code>projects/" + esc(s) + "/</code>"; }).join(", ") + "."] : [],
+      done: function (res) {
         // what is now on GitHub becomes the new starting point
-        st.site.covers = merged.covers; st.site.book = merged.book;
-        if (!merged.covers) delete st.site.covers;
-        if (!merged.book) delete st.site.book;
-        st.live = normalise(merged); st.liveText = pretty(siteOut());
-        plan.files.forEach(function (f) {
-          var m = f.path.match(/^projects\/([^/]+)\/project\.json$/);
-          if (m && !f.remove) st.liveProjects[m[1]] = clone(st.projects[m[1]]);
-        });
-        removed.forEach(function (slug) {
-          if (plan.files.some(function (f) { return f.remove && f.path.indexOf("projects/" + slug + "/") === 0; })) {
-            delete st.removed[slug]; delete st.liveProjects[slug]; delete st.projects[slug];
-          }
-        });
+        var merged = res.json["content/site.json"];
+        if (merged) { st.liveRaw = clone(merged); st.live = normalise(merged); st.site = clone(st.live); st.liveText = pretty(siteOut()); }
+        Object.keys(res.json).forEach(function (p) { var m = p.match(/^projects\/([^/]+)\/project\.json$/); if (m) { st.liveProjects[m[1]] = clone(res.json[p]); st.projects[m[1]] = clone(res.json[p]); } });
         Object.keys(st.blobs).forEach(function (p) { var m = p.match(/^projects\/([^/]+)\/(.+)$/); if (m && st.known[m[1]]) st.known[m[1]].add(m[2]); });
-        st.blobs = {};
+        st.blobs = {}; st.blobUrls = {};
+        removed.forEach(function (slug) { delete st.removed[slug]; delete st.liveProjects[slug]; delete st.projects[slug]; });
         clearDraft(); render();
       }
     });
@@ -650,7 +540,7 @@
     if (newProjects.length) return "Add " + newProjects.join(", ");
     var edited = paths.filter(function (p) { return /project\.json$/.test(p); }).map(function (p) { var slug = p.split("/")[1]; return (st.projects[slug] || {}).title || slug; });
     if (edited.length) return "Update " + edited.join(", ");
-    return "Update works, shelf and top bar";
+    return "Update works, front page and top bar";
   }
 
   function fmtSize(n) { return n < 1024 ? n + " B" : n < 1048576 ? Math.round(n / 1024) + " KB" : (n / 1048576).toFixed(1) + " MB"; }
@@ -660,21 +550,6 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
   }
-  function downloadZip(files) {
-    var list = Object.keys(files).sort();
-    Promise.all(list.map(function (p) {
-      var f = files[p];
-      return f.blob ? f.blob.arrayBuffer().then(function (b) { return { name: p, data: new Uint8Array(b) }; })
-        : Promise.resolve({ name: p, data: new TextEncoder().encode(f.text) });
-    })).then(function (entries) {
-      var note = "Upload the folders in this zip to the root of the repository (Add file, Upload files),\nthen commit. Files with the same path are replaced.\n\n" + list.map(function (p) { return p + "    " + files[p].why; }).join("\n") + "\n";
-      entries.push({ name: "UPLOAD-NOTES.txt", data: new TextEncoder().encode(note) });
-      var d = new Date(), stamp = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
-      save(window.Zip.make(entries), "works-changes-" + stamp + ".zip");
-      toast("Zip downloaded");
-    });
-  }
-
   /* ---------- images ---------- */
   function knownImages(slug) {
     if (!st.known[slug]) st.known[slug] = null;
@@ -687,12 +562,11 @@
     if (p.shelf && p.shelf.cover) set.add(p.shelf.cover);
     Object.keys(st.blobs).forEach(function (path) { var m = path.match(/^projects\/([^/]+)\/(.+)$/); if (m && m[1] === slug) set.add(m[2]); });
     st.known[slug] = set;
-    var repo = st.repo;
-    if (!repo || !st.liveProjects[slug]) return Promise.resolve(set);
-    return fetch("https://api.github.com/repos/" + repo + "/contents/projects/" + encodeURIComponent(slug))
-      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function (list) { list.forEach(function (f) { if (f.type === "file" && IMG_EXT.test(f.name)) set.add(f.name); }); return set; })
-      .catch(function () { return set; });
+    if (!st.liveProjects[slug]) return Promise.resolve(set);
+    return window.Repo.list("projects/" + slug + "/").then(function (paths) {
+      (paths || []).forEach(function (p) { var n = p.slice(("projects/" + slug + "/").length); if (n.indexOf("/") < 0 && IMG_EXT.test(n)) set.add(n); });
+      return set;
+    });
   }
   function imgUrl(slug, name) {
     var path = "projects/" + slug + "/" + name;
@@ -743,7 +617,8 @@
     var t = e ? typeOf(e) : "project";
     var it = e ? info(e) : { shelf: {} };
     F = {
-      index: index, isNew: !e, type: t, place: e ? placement(e) : "book", position: "end",
+      index: index, isNew: !e, type: t, place: e ? placement(e) : "shown", position: "end",
+      shelf: e ? onShelf(e) : true, timeline: e ? onTimeline(e) : true,
       title: e ? (e.title || (t === "project" ? it.title : "")) : "",
       subtitle: e ? (e.subtitle != null ? e.subtitle : t === "project" ? it.subtitle : "") : "",
       category: e ? (e.category != null ? e.category : t === "project" ? it.category : "") : "",
@@ -820,10 +695,13 @@
       "</div></section>" +
 
       // placement
-      '<section class="m-sec"><h3>Placement</h3><div class="m-seg">' +
-      [["book", "Book on the shelf and in the work list"], ["list", "Work list only"], ["hidden", "Hidden for now"]].map(function (o) {
+      '<section class="m-sec"><h3>Where it appears</h3><div class="m-seg">' +
+      [["shown", "On the site, in the work list"], ["hidden", "Hidden for now"]].map(function (o) {
         return '<label><input type="radio" name="place" value="' + o[0] + '"' + (F.place === o[0] ? " checked" : "") + "><span>" + o[1] + "</span></label>";
       }).join("") + "</div>" +
+      '<label class="m-check"><input type="checkbox" name="shelf"' + (F.shelf ? " checked" : "") + "> A book on the bookshelf</label>" +
+      '<label class="m-check"><input type="checkbox" name="timeline"' + (F.timeline ? " checked" : "") + "> An item on the timeline, at its year</label>" +
+      '<p class="m-hint">Contents cards gather works by theme; add this work to a card in the <a href="layout.html?front=contents">layout editor</a>. The order on the shelf and the look of the timeline are arranged there too.</p>' +
       (F.isNew ? field("Position", select("position", [["end", "At the end of the work list and shelf"], ["start", "At the start"]], F.position)) : "") +
       "</section>" +
 
@@ -1186,17 +1064,19 @@
     if (F.place === "hidden") entry.hidden = true;
 
     var finish = function () {
-      var c = st.site.carousel;
+      var c = st.site.carousel, shown = F.place !== "hidden";
       if (F.isNew) {
         if (F.position === "start") works.unshift(entry); else works.push(entry);
-        if (F.place === "book") { if (F.position === "start") c.unshift(id); else c.push(id); }
+        if (shown && F.shelf) { if (F.position === "start") c.unshift(id); else c.push(id); }
       } else {
         var oldId = entryId(works[F.index]);
         works[F.index] = entry;
         var at = c.indexOf(oldId);
-        if (F.place === "book") { if (at > -1) c[at] = id; else c.push(id); }
+        if (shown && F.shelf) { if (at > -1) c[at] = id; else c.push(id); }
         else if (at > -1) c.splice(at, 1);
+        if (oldId !== id) timelineItems().forEach(function (it) { if (it.work === oldId) { it.work = id; it.id = id; } });
       }
+      setTimeline(entry, shown && F.timeline);
       saveDraft();
       var title = F.title || id, wasNew = F.isNew;
       closeEditor(); render();
@@ -1224,7 +1104,6 @@
     render(); toast("Back to the published site");
   };
 
-  window.GH.button($("[data-gh]"));
   window.SiteManager = { state: st, changes: changes, check: check };
   load();
 })();

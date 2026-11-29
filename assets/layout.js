@@ -1,11 +1,19 @@
-/* Layout editor: pick a project, change its text and the layout of its blocks
-   from fixed options, and preview the real project page at several screen
-   sizes. Changes stay in this browser until downloaded. */
+/* Layout editor. It opens on a choice of what to arrange:
+     the front page, in one of its three styles: Bookshelf, Contents cards, Timeline
+     or a project page: its header and blocks on the 12 column grid.
+   Each style keeps its own arrangement, so the site can switch between them at
+   any time ("Make this the front page"). Every change shows at once in the real
+   page, sized to a device. Work stays in this browser as a draft until you
+   download the zip and upload it on GitHub (assets/repo.js).
+
+   What it writes: in content/site.json the keys front, carousel, autoplaySeconds,
+   showIndex, contents and timeline (only those you changed); and the
+   project.json of each project you changed. */
 (function () {
   "use strict";
 
   var S = window.Site, esc = S.esc;
-  var DRAFT_KEY = "works-layout-draft-v1";
+  var DRAFT_KEY = "works-layout-draft-v2";
   var IMG_EXT = /\.(webp|jpe?g|png|gif|avif|svg)$/i;
 
   var DEVICES = [
@@ -20,10 +28,21 @@
   var WIDTHS = [["full", "Full"], ["wide", "Wide"], ["twothirds", "Two thirds"], ["half", "Half"], ["third", "Third"]];
   var SPAN = { full: 12, wide: 10, twothirds: 8, half: 6, third: 4 };
   var BLOCK_NAMES = { image: "Image", gallery: "Gallery", text: "Text", quote: "Quote", video: "Video", embed: "Embedded page", links: "Links", spacer: "Spacer" };
+  var MODES = [["shelf", "Bookshelf"], ["contents", "Cards"], ["timeline", "Timeline"], ["project", "Project pages"]];
+  var STYLE_TEXT = {
+    shelf: "Books turning on a shelf, one open at a time, with its drawn cover.",
+    contents: "Numbered cards with a grey block and a line drawing, like a contents page.",
+    timeline: "Works by year, hanging from a time bar on dashed lines, in accent circles."
+  };
+  var STYLE_KEYS = { shelf: ["carousel", "autoplaySeconds", "showIndex"], contents: ["contents"], timeline: ["timeline"] };
 
   var st = {
-    site: null, slugs: [], titles: {}, live: {}, draft: {}, hist: {}, future: {}, images: {},
-    slug: null, sel: "header", device: "desktop", ready: false
+    site: null, draftSite: null,                  // content/site.json as published, and the working copy
+    slugs: [], titles: {}, live: {}, draft: {}, images: {},
+    hist: {}, future: {},                         // undo stacks by document: "site" or a project slug
+    mode: "home", front: "shelf", slug: null,
+    sel: { shelf: 0, contents: 0, timeline: null, project: "header" },
+    device: "desktop", ready: false, frame: ""
   };
 
   function $(s, r) { return (r || document).querySelector(s); }
@@ -31,112 +50,196 @@
   function clone(x) { return JSON.parse(JSON.stringify(x)); }
   function pretty(x) { return JSON.stringify(x, null, 2) + "\n"; }
   function attr(v) { return esc(v == null ? "" : v); }
+  function isFront(m) { return m === "shelf" || m === "contents" || m === "timeline"; }
+  function docId() { return st.mode === "project" ? st.slug : "site"; }
+  function docGet(d) { return d === "site" ? st.draftSite : st.draft[d]; }
+  function docPut(d, v) { if (d === "site") st.draftSite = v; else st.draft[d] = v; }
   function P() { return st.draft[st.slug]; }
+  function D() { return st.draftSite; }
+  function stack(d) { if (!st.hist[d]) { st.hist[d] = []; st.future[d] = []; } return d; }
 
   /* ---------- load ---------- */
-  window.GH.read("content/site.json").then(function (t) { if (t == null) throw new Error("content/site.json not found"); return JSON.parse(t); }).then(function (site) {
-    if (site.repo) window.GH.setFallbackRepo(site.repo);
+  window.Repo.read("content/site.json").then(function (t) { if (t == null) throw new Error("content/site.json not found"); return JSON.parse(t); }).then(function (site) {
+    window.Repo.setName(site.repo);
     st.site = site;
+    if (!Array.isArray(site.carousel)) site.carousel = (site.works || []).filter(function (e) { return !e.hidden; }).map(S.entryId);
     var works = site.works || site.shelf || [];
     st.slugs = works.filter(function (e) { return e.project && !S.isURL(e.project); }).map(function (e) { return e.project; });
     return Promise.all(st.slugs.map(function (slug) {
-      return window.GH.read("projects/" + slug + "/project.json").then(function (t) { if (t == null) throw new Error("not found"); return JSON.parse(t); }).then(function (p) { st.live[slug] = p; st.titles[slug] = p.title || slug; })
+      return window.Repo.read("projects/" + slug + "/project.json").then(function (t) { if (t == null) throw new Error("not found"); return JSON.parse(t); })
+        .then(function (p) { st.live[slug] = p; st.titles[slug] = p.title || slug; })
         .catch(function () { st.titles[slug] = slug + " (not found)"; });
     }));
   }).then(function () {
     st.slugs = st.slugs.filter(function (s) { return st.live[s]; });
     var saved = null;
     try { saved = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); } catch (e) {}
-    st.slugs.forEach(function (s) {
-      st.draft[s] = saved && saved.drafts && saved.drafts[s] ? saved.drafts[s] : clone(st.live[s]);
-      st.hist[s] = []; st.future[s] = [];
-    });
-    var want = new URLSearchParams(location.search).get("p");
-    st.slug = st.slugs.indexOf(want) > -1 ? want : (saved && st.slugs.indexOf(saved.slug) > -1 ? saved.slug : st.slugs[0]);
+    st.draftSite = saved && saved.site ? saved.site : clone(st.site);
+    st.slugs.forEach(function (s) { st.draft[s] = saved && saved.drafts && saved.drafts[s] ? saved.drafts[s] : clone(st.live[s]); });
     st.device = saved && saved.device || "desktop";
-    if (!st.slug) { $("[data-side]").innerHTML = '<p class="m-error">No projects in this repository yet. Add one in the site manager.</p>'; return; }
-    buildTop(); openProject(st.slug);
-    if (saved && changedSlugs().length) toast("Restored your unsaved layout changes");
+    if (saved && saved.front) st.front = saved.front;
+    buildTop();
+    var q = new URLSearchParams(location.search), f = q.get("front"), p = q.get("p");
+    if (isFront(f)) openFront(f);
+    else if (p && st.slugs.indexOf(p) > -1) openProject(p);
+    else showHome();
+    if (siteChanged() || changedSlugs().length) toast("Restored your unsaved layout changes");
   }).catch(function (err) {
-    $("[data-side]").innerHTML = '<p class="m-error">Could not load the site (' + esc(err.message) + "). Open this page from the published site or a local server.</p>";
+    $("[data-home-view]").hidden = false;
+    $("[data-home-view]").innerHTML = '<p class="m-error">Could not load the site (' + esc(err.message) + "). Open this page from the published site or a local server.</p>";
   });
 
+  /* ---------- draft, status, history ---------- */
+  function siteChanged() { return !!st.draftSite && pretty(st.draftSite) !== pretty(st.site); }
+  function changedSlugs() { return st.slugs.filter(function (s) { return pretty(st.draft[s]) !== pretty(st.live[s]); }); }
   function saveDraft() {
     var drafts = {};
     changedSlugs().forEach(function (s) { drafts[s] = st.draft[s]; });
-    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ slug: st.slug, device: st.device, drafts: drafts })); } catch (e) {}
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ site: siteChanged() ? st.draftSite : null, drafts: drafts, device: st.device, front: st.front })); } catch (e) {}
     status();
   }
-  function changedSlugs() { return st.slugs.filter(function (s) { return pretty(st.draft[s]) !== pretty(st.live[s]); }); }
   function status() {
-    var n = changedSlugs().length, el = $("[data-status]");
-    el.textContent = n ? n + (n === 1 ? " project changed" : " projects changed") : "No changes";
-    el.classList.toggle("has-changes", !!n);
-    $("[data-undo]").disabled = !st.hist[st.slug].length;
-    $("[data-redo]").disabled = !st.future[st.slug].length;
+    var parts = [], n = changedSlugs().length, el = $("[data-status]");
+    if (siteChanged()) parts.push("front page");
+    if (n) parts.push(n + (n === 1 ? " project" : " projects"));
+    el.textContent = parts.length ? parts.join(" and ") + " changed" : "No changes";
+    el.classList.toggle("has-changes", !!parts.length);
+    var d = st.mode === "home" ? null : stack(docId());
+    $("[data-undo]").disabled = !d || !st.hist[d].length;
+    $("[data-redo]").disabled = !d || !st.future[d].length;
+    $("[data-revert]").disabled = st.mode === "home";
   }
-  window.addEventListener("beforeunload", function () { saveDraft(); });
+  window.addEventListener("beforeunload", function () { if (st.draftSite) saveDraft(); });
 
   /* every edit goes through here: history, draft, preview */
   var typing = null;
   function change(fn, opts) {
     opts = opts || {};
-    var before = pretty(P());
+    var d = stack(docId()), before = pretty(docGet(d));
     // a run of keystrokes in one field is one undo step
-    if (!(opts.typing && typing === opts.typing)) { st.hist[st.slug].push(before); if (st.hist[st.slug].length > 200) st.hist[st.slug].shift(); }
+    if (!(opts.typing && typing === opts.typing)) { st.hist[d].push(before); if (st.hist[d].length > 200) st.hist[d].shift(); }
     typing = opts.typing || null;
-    st.future[st.slug] = [];
-    fn(P());
+    st.future[d] = [];
+    fn(docGet(d));
     saveDraft(); sendPreview();
     if (!opts.typing) drawSide();
   }
   function undo() {
-    var h = st.hist[st.slug]; if (!h.length) return;
-    st.future[st.slug].push(pretty(P())); st.draft[st.slug] = JSON.parse(h.pop()); typing = null;
+    if (st.mode === "home") return;
+    var d = stack(docId()), h = st.hist[d]; if (!h.length) return;
+    st.future[d].push(pretty(docGet(d))); docPut(d, JSON.parse(h.pop())); typing = null;
     saveDraft(); sendPreview(); drawSide();
   }
   function redo() {
-    var f = st.future[st.slug]; if (!f.length) return;
-    st.hist[st.slug].push(pretty(P())); st.draft[st.slug] = JSON.parse(f.pop()); typing = null;
+    if (st.mode === "home") return;
+    var d = stack(docId()), f = st.future[d]; if (!f.length) return;
+    st.hist[d].push(pretty(docGet(d))); docPut(d, JSON.parse(f.pop())); typing = null;
     saveDraft(); sendPreview(); drawSide();
   }
 
   /* ---------- top bar ---------- */
   function buildTop() {
+    $("[data-modes]").innerHTML = MODES.map(function (m) {
+      return '<button type="button" data-mode="' + m[0] + '" title="' + (m[0] === "project" ? "Project pages" : S.FRONT_NAMES[m[0]] + " front page") + '">' + pic(m[0]) + "<span>" + m[1] + '</span><i class="l-live-dot" aria-hidden="true"></i></button>';
+    }).join("");
+    $$("[data-mode]").forEach(function (b) {
+      b.onclick = function () { var m = b.dataset.mode; if (m === "project") openProject(st.slug || st.slugs[0]); else openFront(m); };
+    });
+    $("[data-home]").onclick = function (e) { e.preventDefault(); showHome(); };
     var pick = $("[data-project-pick]");
     pick.innerHTML = st.slugs.map(function (s) { return '<option value="' + attr(s) + '">' + esc(st.titles[s]) + "</option>"; }).join("");
     pick.onchange = function () { openProject(pick.value); };
     $("[data-devices]").innerHTML = DEVICES.map(function (d) {
-      return '<button type="button" data-device="' + d.id + '" title="' + d.label + ", " + d.w + " by " + d.h + '">' + deviceIcon(d) + '<span>' + d.label + "</span></button>";
+      return '<button type="button" data-device="' + d.id + '" title="' + d.label + ", " + d.w + " by " + d.h + '">' + deviceIcon(d) + "<span>" + d.label + "</span></button>";
     }).join("");
     $$("[data-device]").forEach(function (b) { b.onclick = function () { st.device = b.dataset.device; saveDraft(); fitFrame(); }; });
     $("[data-undo]").onclick = undo; $("[data-redo]").onclick = redo;
     $("[data-download]").onclick = download;
-    $("[data-publish]").onclick = publishNow;
-    window.GH.button($("[data-gh]"));
     $("[data-revert]").onclick = function () {
-      var b = this;
-      if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Sure? Revert"; setTimeout(function () { b.dataset.sure = ""; b.textContent = "Revert project"; }, 3000); return; }
-      b.dataset.sure = ""; b.textContent = "Revert project";
-      change(function () { st.draft[st.slug] = clone(st.live[st.slug]); });
+      var b = this, label = st.mode === "project" ? "Revert project" : "Revert " + S.FRONT_NAMES[st.front].toLowerCase();
+      if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Sure? " + label; setTimeout(function () { b.dataset.sure = ""; b.textContent = "Revert"; }, 3000); return; }
+      b.dataset.sure = ""; b.textContent = "Revert";
+      if (st.mode === "project") change(function () { st.draft[st.slug] = clone(st.live[st.slug]); });
+      else change(function (s) { STYLE_KEYS[st.front].forEach(function (k) { if (st.site[k] === undefined) delete s[k]; else s[k] = clone(st.site[k]); }); });
       toast("Back to the published version");
     };
     document.addEventListener("keydown", function (e) {
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z") return;
-      if (/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) return;   // let fields undo their own typing
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;   // fields undo their own typing
       e.preventDefault(); if (e.shiftKey) redo(); else undo();
     });
     window.addEventListener("resize", fitFrame);
+    status();
+  }
+  function markModes() {
+    var live = S.liveFront(st.draftSite);
+    $$("[data-mode]").forEach(function (b) {
+      var m = b.dataset.mode;
+      b.setAttribute("aria-pressed", String(st.mode === m || (st.mode === "front" && st.front === m)));
+      b.classList.toggle("is-live", m === live);
+    });
+    $("[data-pick-wrap]").hidden = st.mode !== "project";
+    $("[data-devices]").hidden = st.mode === "home";
+  }
+  function pic(m) {
+    return '<span class="l-pic l-pic-' + m + '" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
   }
   function deviceIcon(d) {
     var k = 16 / Math.max(d.w, d.h), w = Math.max(5, Math.round(d.w * k)), h = Math.max(5, Math.round(d.h * k));
     return '<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><rect x="' + (9 - w / 2) + '" y="' + (9 - h / 2) + '" width="' + w + '" height="' + h + '" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>';
   }
 
+  /* ---------- the start: three front page styles, and the project pages ---------- */
+  function showHome() {
+    st.mode = "home"; typing = null;
+    history.replaceState(null, "", location.pathname);
+    $("[data-editor]").hidden = true;
+    var home = $("[data-home-view]"), live = S.liveFront(st.draftSite), changed = changedSlugs();
+    home.hidden = false;
+    home.innerHTML = '<div class="l-home-in">' +
+      '<h1>What would you like to arrange?</h1>' +
+      '<p class="m-muted">The front page can take one of three styles. Each keeps its own arrangement, so you can switch between them at any time. The one marked <em>Front page now</em> is what visitors see' + (live !== S.liveFront(st.site) ? " once you upload your changes" : "") + ".</p>" +
+      '<div class="l-styles">' + ["shelf", "contents", "timeline"].map(function (m) {
+        return '<button type="button" class="l-style' + (m === live ? " is-live" : "") + '" data-go="' + m + '">' +
+          '<span class="l-style-pic l-big-' + m + '" aria-hidden="true">' + bigPic(m) + "</span>" +
+          '<strong>' + S.FRONT_NAMES[m] + "</strong><span>" + STYLE_TEXT[m] + "</span>" +
+          (m === live ? '<em class="l-badge">Front page now</em>' : '<em class="l-badge is-off">Arrange it</em>') + "</button>";
+      }).join("") + "</div>" +
+      '<h2 class="m-h2">Project pages</h2><p class="m-muted">The header and the blocks of each project page, on the 12 column grid.</p>' +
+      '<div class="l-projects">' + st.slugs.map(function (s) {
+        var p = st.draft[s] || {};
+        return '<button type="button" class="l-proj" data-open="' + attr(s) + '"><strong>' + esc(p.title || s) + "</strong><span>" + esc([p.category, p.year].filter(Boolean).join(" · ")) + "</span>" +
+          (changed.indexOf(s) > -1 ? '<em class="l-badge">changed</em>' : "") + "</button>";
+      }).join("") + "</div></div>";
+    $$("[data-go]", home).forEach(function (b) { b.onclick = function () { openFront(b.dataset.go); }; });
+    $$("[data-open]", home).forEach(function (b) { b.onclick = function () { openProject(b.dataset.open); }; });
+    markModes(); status();
+  }
+  function bigPic(m) {
+    if (m === "shelf") return "<i></i><i></i><i></i><i></i><i></i><i></i>";
+    if (m === "contents") return "<i></i><i></i><i></i><i></i>";
+    return "<b></b><i></i><i></i><i></i><i></i>";
+  }
+
+  /* ---------- opening an editor ---------- */
+  function showEditor() { $("[data-home-view]").hidden = true; $("[data-editor]").hidden = false; }
+  function openFront(style) {
+    if (!(st.mode === "front" && st.front === style)) $("[data-side]").scrollTop = 0;
+    st.mode = "front"; st.front = style; typing = null; stack("site");
+    history.replaceState(null, "", "?front=" + style);
+    showEditor(); markModes();
+    if (st.frame !== "front") { st.frame = "front"; st.ready = false; $("[data-preview]").src = "index.html?front=" + style + "&preview=1"; }
+    else sendPreview();
+    saveDraft(); drawSide(); fitFrame();
+  }
   function openProject(slug) {
-    st.slug = slug; st.sel = "header"; typing = null; st.ready = false;
+    if (!slug) return;
+    if (!(st.mode === "project" && st.slug === slug)) $("[data-side]").scrollTop = 0;
+    st.mode = "project"; st.slug = slug; st.sel.project = "header"; typing = null; stack(slug);
     $("[data-project-pick]").value = slug;
     history.replaceState(null, "", "?p=" + encodeURIComponent(slug));
+    showEditor(); markModes();
+    st.frame = "project:" + slug; st.ready = false;
     $("[data-preview]").src = "project.html?p=" + encodeURIComponent(slug) + "&preview=1";
     listImages(slug);
     saveDraft(); drawSide(); fitFrame();
@@ -149,38 +252,59 @@
     sendTimer = setTimeout(function () {
       var w = $("[data-preview]").contentWindow;
       if (!w || !st.ready) return;
-      w.postMessage({ type: "works-layout", project: P() }, location.origin);
-      w.postMessage({ type: "works-layout-select", index: st.sel, scroll: !!scroll }, location.origin);
+      if (st.mode === "front") w.postMessage({ type: "works-front", site: D(), front: st.front, select: selIndex() }, location.origin);
+      if (st.mode === "project") {
+        w.postMessage({ type: "works-layout", project: P() }, location.origin);
+        w.postMessage({ type: "works-layout-select", index: st.sel.project, scroll: !!scroll }, location.origin);
+      }
     }, 90);
+  }
+  function selIndex() { var v = st.sel[st.front]; return v == null ? -1 : v; }
+  function sendSelect() {
+    var w = $("[data-preview]").contentWindow;
+    if (w && st.ready && st.mode === "front") w.postMessage({ type: "works-front-select", index: selIndex() }, location.origin);
   }
   window.addEventListener("message", function (e) {
     if (e.origin !== location.origin || !e.data) return;
-    if (e.data.type === "works-layout-ready") { st.ready = true; sendPreview(); }
-    if (e.data.type === "works-layout-pick") { select(e.data.index === "header" || e.data.index === "intro" ? "header" : +e.data.index, false); }
+    var d = e.data;
+    if (d.type === "works-front-ready" && st.mode === "front") { st.ready = true; sendPreview(); }
+    if (d.type === "works-layout-ready" && st.mode === "project") { st.ready = true; sendPreview(); }
+    if (d.type === "works-front-pick" && st.mode === "front" && d.front === st.front) {
+      st.sel[st.front] = d.index; typing = null; drawSide(); sendSelect();
+      var insp = $(".l-inspector"); if (insp) insp.scrollIntoView({ block: "start" }); else scrollToSel();
+    }
+    if (d.type === "works-layout-pick" && st.mode === "project") selectBlock(d.index === "header" || d.index === "intro" ? "header" : +d.index, false);
   });
   function fitFrame() {
+    if (st.mode === "home") return;
     var d = DEVICES.filter(function (x) { return x.id === st.device; })[0] || DEVICES[0];
     $$("[data-device]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.device === d.id)); });
     var stage = $("[data-stage]"), frame = $("[data-frame]"), iframe = $("[data-preview]");
-    var availW = stage.clientWidth - 48, availH = stage.clientHeight - 70;
+    var availW = stage.clientWidth - 48, availH = stage.clientHeight - 84;
     // the frame keeps the device's true width and height (so the page sees a real
     // screen of that size) and is scaled down to fit the stage
     var k = Math.min(1, availW / d.w, availH / d.h);
     iframe.style.width = d.w + "px"; iframe.style.height = d.h + "px"; iframe.style.transform = "scale(" + k + ")";
     frame.style.width = d.w * k + "px"; frame.style.height = d.h * k + "px";
-    $("[data-device-label]").textContent = d.label + " · " + d.w + " px wide" + (k < 1 ? " · shown at " + Math.round(k * 100) + "%" : "");
+    $("[data-device-label]").textContent = d.label + " · " + d.w + " px wide" + (k < 1 ? " · shown at " + Math.round(k * 100) + "%" : "") +
+      (st.mode === "front" ? " · click an item to select it" : "");
   }
 
   /* ---------- side panel ---------- */
-  function select(i, scroll) {
-    st.sel = i; typing = null; drawSide();
-    sendPreview(scroll !== false);
-    var row = $('[data-pick="' + i + '"]'); if (row) row.scrollIntoView({ block: "nearest" });
+  function drawSide() {
+    var side = $("[data-side]"), keep = side.scrollTop;
+    if (st.mode === "front") side.innerHTML = ({ shelf: shelfPanel, contents: contentsPanel, timeline: timelinePanel })[st.front]();
+    else if (st.mode === "project") side.innerHTML = projectPanel();
+    else return;
+    side.scrollTop = keep;
+    if (st.mode === "front") wireFront(side); else wireProject(side);
+    markModes(); status();
   }
+  function scrollToSel() { var row = $('[data-sel-row="' + selIndex() + '"]'); if (row) row.scrollIntoView({ block: "nearest" }); }
 
   function seg(name, options, value, cls) {
     return '<div class="l-seg ' + (cls || "") + '" role="radiogroup">' + options.map(function (o) {
-      return '<label' + (o[2] ? ' title="' + attr(o[2]) + '"' : "") + '><input type="radio" name="' + name + '" value="' + attr(o[0]) + '"' + (String(o[0]) === String(value) ? " checked" : "") + "><span>" + esc(o[1]) + "</span></label>";
+      return "<label" + (o[2] ? ' title="' + attr(o[2]) + '"' : "") + '><input type="radio" name="' + name + '" value="' + attr(o[0]) + '"' + (String(o[0]) === String(value) ? " checked" : "") + "><span>" + esc(o[1]) + "</span></label>";
     }).join("") + "</div>";
   }
   function fld(label, inner, hint) {
@@ -189,8 +313,317 @@
   function txt(key, value, ph) { return '<input data-k="' + key + '" value="' + attr(value) + '" placeholder="' + attr(ph || "") + '">'; }
   function area(key, value, rows, ph) { return '<textarea data-k="' + key + '" rows="' + (rows || 4) + '" placeholder="' + attr(ph || "") + '">' + esc(value || "") + "</textarea>"; }
 
+  /* ---------- front page panels ---------- */
+  function works() { return D().works || []; }
+  function workInfo(e) {
+    var id = S.entryId(e), p = e.project && !S.isURL(e.project) ? st.draft[e.project] || {} : {};
+    var sh = Object.assign({}, p.shelf || {}, e.shelf || {});
+    return { id: id, title: e.title || p.title || id, art: sh.art || "", year: e.year || p.year || "", category: e.category || p.category || "",
+      subtitle: e.subtitle || p.subtitle || "", kind: e.project ? (S.isURL(e.project) ? "remote" : "project") : (e.type || "website"), hidden: !!e.hidden };
+  }
+  function infoById(id) { var e = works().filter(function (w) { return S.entryId(w) === id; })[0]; return e ? workInfo(e) : null; }
+  function arts() { return Object.keys(window.Covers.LABELS).filter(function (k) { return window.Covers.has(k); }).map(function (k) { return [k, window.Covers.LABELS[k]]; }); }
+  function sel(name, options, value, extra) {
+    return '<select name="' + name + '" ' + (extra || "") + ">" + options.map(function (o) {
+      return '<option value="' + attr(o[0]) + '"' + (String(o[0]) === String(value) ? " selected" : "") + ">" + esc(o[1]) + "</option>";
+    }).join("") + "</select>";
+  }
+  function frontHead(style) {
+    var live = S.liveFront(D()) === style;
+    return '<div class="l-sec"><div class="l-sec-head"><h2>' + S.FRONT_NAMES[style] + "</h2>" +
+      (live ? '<span class="l-live">Front page now</span>' : '<button type="button" class="m-btn m-small" data-make-live>Make this the front page</button>') + "</div>" +
+      '<p class="m-hint">' + STYLE_TEXT[style] + (live ? "" : " Visitors see " + S.FRONT_NAMES[S.liveFront(D())].toLowerCase() + " until you make this the front page and upload.") + "</p></div>";
+  }
+  function listRow(i, kind, title, sub, extra, opts) {
+    opts = opts || {};
+    return '<li class="l-item' + (st.sel[st.front] === i ? " is-sel" : "") + (opts.dim ? " is-hidden" : "") + '" data-sel-row="' + i + '"' + (opts.drag !== false ? ' draggable="true" data-drag="' + i + '"' : "") + ">" +
+      (opts.drag !== false ? '<span class="m-grip" aria-hidden="true">&#8942;&#8942;</span>' : '<span class="l-yr">' + esc(opts.year || "") + "</span>") +
+      '<span class="l-kind">' + esc(kind) + "</span>" + '<span class="l-what">' + esc(title) + (sub ? ' <span class="m-muted">' + esc(sub) + "</span>" : "") + "</span>" +
+      '<span class="l-row-btns">' + (extra || "") + '<button type="button" class="m-icon" data-up="' + i + '" aria-label="Move up">&#8593;</button><button type="button" class="m-icon" data-down="' + i + '" aria-label="Move down">&#8595;</button></span></li>';
+  }
+
+  function shelfPanel() {
+    var s = D(), c = s.carousel = s.carousel || [], on = {};
+    c.forEach(function (id) { on[id] = 1; });
+    var off = works().filter(function (e) { return !on[S.entryId(e)] && !e.hidden; });
+    return frontHead("shelf") +
+      '<div class="l-sec"><div class="l-sec-head"><h2>Books on the shelf</h2><span class="m-muted">' + c.length + "</span></div>" +
+      '<ol class="l-list" data-list>' + c.map(function (id, i) {
+        var it = infoById(id);
+        return listRow(i, String(i + 1).padStart(2, "0"), it ? it.title : id + " (not in the works)", it ? it.category : "", '<button type="button" class="m-icon" data-off="' + i + '" aria-label="Take off the shelf" title="Take off the shelf">&#215;</button>', { dim: !it || it.hidden });
+      }).join("") + "</ol>" +
+      (off.length ? '<div class="l-add">' + sel("shelf-add", [["", "Put a work on the shelf..."]].concat(off.map(function (e) { var it = workInfo(e); return [it.id, it.title]; })), "", "data-shelf-add") + "</div>" : "") +
+      '<p class="m-hint">Drag or use the arrows. Click a book in the preview to find it here. A work leaves the shelf but stays in the work list.</p></div>' +
+      '<div class="l-sec"><h3 class="l-h3">Motion</h3>' +
+      fld("Turn to the next book every", '<span class="l-unit"><input type="number" min="0" step="0.5" data-num="autoplaySeconds" value="' + attr(s.autoplaySeconds != null ? s.autoplaySeconds : 3.5) + '"> seconds</span>', "0 stops the shelf from turning by itself. The preview here stays still; the site turns.") +
+      '<h3 class="l-h3">For every style</h3>' +
+      '<label class="m-check"><input type="checkbox" data-bool="showIndex"' + (s.showIndex !== false ? " checked" : "") + "> Work list button under the front page</label>" +
+      '<p class="m-hint">The look of the books (turn, perspective, spine) is in <a href="book.html">Book effect</a>; the drawings on the covers in <a href="covers.html?front=shelf">Cover animation</a>.</p></div>';
+  }
+
+  function contentsPanel() {
+    var s = D(), conf = s.contents = s.contents || { title: "Contents", cards: [] };
+    if (!Array.isArray(conf.cards)) conf.cards = [];
+    var cards = conf.cards, i = st.sel.contents, c = cards[i];
+    return frontHead("contents") +
+      '<div class="l-sec"><h3 class="l-h3">Page</h3>' +
+      fld("Heading", '<input data-ct="title" value="' + attr(conf.title) + '" placeholder="Contents">') +
+      fld("Cards in a row", seg("ct-columns", [["auto", "Auto"], [4, "4"], [5, "5"], [6, "6"], [7, "7"], [8, "8"]], conf.columns || "auto"), "On wide screens. Auto fits up to eight in one row, or two even rows. Tablets show four, phones two.") +
+      fld("Numbers", seg("ct-numbers", [["alternate", "Alternate"], ["top", "All at the top"], ["bottom", "All at the bottom"]], conf.numbers || "alternate")) +
+      fld("Drafting grid behind the page", seg("ct-grid", [["1", "On"], ["0", "Off"]], conf.grid === false ? "0" : "1")) + "</div>" +
+      '<div class="l-sec"><div class="l-sec-head"><h2>Cards</h2><button type="button" class="m-btn m-small" data-addcard>Add a card</button></div>' +
+      '<ol class="l-list" data-list>' + cards.map(function (cd, k) {
+        return listRow(k, (k + 1) + ".", cd.title || "(no title)", opensText(cd));
+      }).join("") + "</ol></div>" +
+      (c ? '<div class="l-sec l-inspector"><div class="l-sec-head"><h2>Card ' + (i + 1) + '</h2><span class="m-row-btns"><button type="button" class="m-btn m-small" data-dupcard>Duplicate</button><button type="button" class="m-btn m-small m-ghost-bad" data-delcard>Delete</button></span></div>' +
+        fld("Title", '<input data-card="title" value="' + attr(c.title) + '">') +
+        fld("Drawing", sel("card-art", arts(), c.art || "web", "data-card-art")) +
+        fld("Lines under the title", '<textarea data-card="lines" rows="3" placeholder="Up to three short lines">' + esc((c.lines || []).join("\n")) + "</textarea>", "One per line. Empty, with nothing to open, shows In preparation.") +
+        '<div class="m-field"><span class="m-label">Opens</span><div class="m-chips">' + works().map(function (e) {
+          var id = S.entryId(e), onIt = (c.works || []).indexOf(id) >= 0;
+          return '<label class="m-chip' + (onIt ? " is-on" : "") + '"><input type="checkbox" data-card-work value="' + attr(id) + '"' + (onIt ? " checked" : "") + "><span>" + esc(workInfo(e).title) + "</span></label>";
+        }).join("") + '</div><span class="m-hint">One work opens it directly; several open a page of their own cards (index.html?group=' + esc(c.id) + ").</span></div>" +
+        fld("Or a web address", '<input data-card="url" value="' + attr(c.url) + '" placeholder="https://">', "Used instead of the works when filled.") +
+        '<p class="m-hint">Drawing size and speed for the cards: <a href="covers.html?front=contents">Cover animation</a>.</p></div>'
+        : '<div class="l-sec"><p class="m-muted">Select a card in the list or click it in the preview.</p></div>');
+  }
+  function opensText(c) {
+    if (c.url) return c.url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+    var n = (c.works || []).length;
+    return n === 1 ? (infoById(c.works[0]) || {}).title || c.works[0] : n ? n + " works" : "in preparation";
+  }
+
+  function timelineSorted(conf) {
+    var items = conf.items || [], order = conf.order === "newest" ? -1 : 1;
+    return items.map(function (it, k) { var w = it.work ? infoById(it.work) : null; return { it: it, k: k, w: w, year: parseInt(it.year || (w && w.year), 10) }; })
+      .sort(function (a, b) {
+        var ay = isNaN(a.year), by = isNaN(b.year);
+        if (ay || by) return (ay - by) || a.k - b.k;
+        return (a.year - b.year) * order || a.k - b.k;
+      });
+  }
+  function timelinePanel() {
+    var s = D(), conf = s.timeline = s.timeline || { title: "Timeline", phases: [], items: [] };
+    if (!Array.isArray(conf.items)) conf.items = [];
+    if (!Array.isArray(conf.phases)) conf.phases = [];
+    var rows = timelineSorted(conf), k = st.sel.timeline, it = conf.items[k], on = {};
+    conf.items.forEach(function (x) { if (x.work) on[x.work] = 1; });
+    var off = works().filter(function (e) { return !on[S.entryId(e)] && !e.hidden; });
+    var drafts = conf.items.filter(function (x) { return x.draft; }).length + conf.phases.filter(function (x) { return x.draft; }).length;
+    var lastYear = null;
+    return frontHead("timeline") +
+      (drafts ? '<div class="l-sec"><p class="l-note">' + drafts + (drafts === 1 ? " year is" : " years are") + ' marked <span class="l-flag">to confirm</span>. They were filled in as a guess; check each one and untick the mark.</p></div>' : "") +
+      '<div class="l-sec"><h3 class="l-h3">Page</h3>' +
+      '<div class="m-grid2">' + fld("Title", '<input data-tl="title" value="' + attr(conf.title) + '" placeholder="Timeline">') + fld("Line under the title", '<input data-tl="subtitle" value="' + attr(conf.subtitle) + '">') + "</div>" +
+      fld("Order", seg("tl-order", [["oldest", "Oldest first"], ["newest", "Newest first"]], conf.order || "oldest")) +
+      fld("Items in a row, at most", seg("tl-perRow", [["auto", "Auto"], [4, "4"], [5, "5"], [6, "6"], [7, "7"], [8, "8"]], conf.perRow || "auto"), "Auto fits the screen: about six on a wide screen, two on a phone.") +
+      fld("Heading for items without a year", '<input data-tl="otherLabel" value="' + attr(conf.otherLabel) + '" placeholder="Other works">') + "</div>" +
+      '<div class="l-sec"><div class="l-sec-head"><h2>Phases</h2><button type="button" class="m-btn m-small" data-addphase>Add a phase</button></div>' +
+      '<p class="m-hint">Labels written in the grey bar over the years they span, such as studies or practice.</p>' +
+      conf.phases.map(function (ph, i) {
+        return '<div class="l-phase"><input data-ph="' + i + '" data-pk="label" value="' + attr(ph.label) + '" placeholder="Label" aria-label="Label">' +
+          '<input type="number" data-ph="' + i + '" data-pk="from" value="' + attr(ph.from) + '" placeholder="From" aria-label="From year">' +
+          '<input type="number" data-ph="' + i + '" data-pk="to" value="' + attr(ph.to) + '" placeholder="To" aria-label="To year">' +
+          '<label class="l-tc" title="The years are a guess still to confirm"><input type="checkbox" data-phdraft="' + i + '"' + (ph.draft ? " checked" : "") + "><span>?</span></label>" +
+          '<button type="button" class="m-icon" data-phdel="' + i + '" aria-label="Remove phase">&#215;</button></div>';
+      }).join("") + "</div>" +
+      '<div class="l-sec"><div class="l-sec-head"><h2>Items</h2><span class="m-muted">' + conf.items.length + "</span></div>" +
+      '<ol class="l-list l-tl-list">' + rows.map(function (r) {
+        var y = isNaN(r.year) ? "" : String(r.year), head = y !== lastYear;
+        lastYear = y;
+        return (head ? '<li class="l-year-head">' + esc(y || conf.otherLabel || "Other works") + "</li>" : "") +
+          listRow(r.k, ({ s: "S", m: "M", l: "L" })[r.it.size] || "M", r.it.title || (r.w ? r.w.title : "(milestone)"), r.it.work ? "" : "milestone",
+            r.it.draft ? '<span class="l-flag" title="Year to confirm">?</span>' : "", { drag: false, year: y, dim: r.it.hidden || (r.it.work && !r.w) });
+      }).join("") + "</ol>" +
+      '<div class="l-add">' + (off.length ? sel("tl-add", [["", "Add a work..."]].concat(off.map(function (e) { var w = workInfo(e); return [w.id, w.title + (w.year ? " (" + w.year + ")" : "")]; })), "", "data-tl-add") : "") +
+      '<button type="button" class="m-btn m-small" data-addmilestone>Add a milestone</button></div>' +
+      '<p class="m-hint">Items follow their years. The arrows change the order within a year.</p></div>' +
+      (it ? timelineInspector(it, k) : '<div class="l-sec"><p class="m-muted">Select an item in the list or click it in the preview.</p></div>');
+  }
+  function timelineInspector(it, k) {
+    var w = it.work ? infoById(it.work) : null;
+    return '<div class="l-sec l-inspector"><div class="l-sec-head"><h2>' + esc(it.title || (w ? w.title : "Milestone")) + '</h2><span class="m-row-btns">' +
+      '<button type="button" class="m-btn m-small" data-tlhide>' + (it.hidden ? "Show" : "Hide") + '</button><button type="button" class="m-btn m-small m-ghost-bad" data-tldel>Delete</button></span></div>' +
+      fld("Work", sel("tl-work", [["", "None: a milestone"]].concat(works().map(function (e) { var x = workInfo(e); return [x.id, x.title]; })), it.work || "", "data-tl-work"), "A milestone has no page of its own; give it a web address to link it.") +
+      '<div class="m-grid2">' + fld("Year", '<input type="number" data-ti="year" value="' + attr(it.year) + '" placeholder="' + attr(w && w.year || "") + '">', w && w.year ? "Empty uses the work's year, " + esc(w.year) + "." : "") +
+      fld("&nbsp;", '<label class="m-check"><input type="checkbox" data-ti-draft' + (it.draft ? " checked" : "") + "> Year still to confirm</label>") + "</div>" +
+      fld("Title", '<input data-ti="title" value="' + attr(it.title) + '" placeholder="' + attr(w ? w.title : "") + '">') +
+      fld("Lines under the title", '<textarea data-ti="lines" rows="3" placeholder="' + attr(w ? [w.category, w.subtitle].filter(Boolean).join("\n") : "Up to three short lines") + '">' + esc((it.lines || []).join("\n")) + "</textarea>", "Empty uses the work's category and description.") +
+      fld("Drawing", sel("tl-art", [["", w && w.art ? "The work's drawing (" + w.art + ")" : "Browser window"]].concat(arts()), it.art || "", "data-tl-art")) +
+      fld("Web address", '<input data-ti="url" value="' + attr(it.url) + '" placeholder="' + attr(w ? "The work's own page" : "https://") + '">') +
+      fld("Circle", seg("ti-size", [["s", "Small"], ["m", "Medium"], ["l", "Large"]], it.size || "m")) +
+      fld("Line down from the bar", seg("ti-drop", [["auto", "Auto"], ["short", "Short"], ["medium", "Medium"], ["long", "Long"]], it.drop || "auto"), "Auto staggers the items, as in the reference.") +
+      '<p class="m-hint">Drawing size and speed in the circles: <a href="covers.html?front=timeline">Cover animation</a>.</p></div>';
+  }
+
+  /* ---------- front page panel events ---------- */
+  function wireFront(side) {
+    var mk = $("[data-make-live]", side);
+    if (mk) mk.onclick = function () { change(function (s) { s.front = st.front; }); toast(S.FRONT_NAMES[st.front] + " is now the front page in your draft. Download and upload to make it live."); };
+    var list = $("[data-list]", side);
+    // rows: select, move, drag
+    $$("[data-sel-row]", side).forEach(function (li) {
+      li.onclick = function (e) { if (e.target.closest("button")) return; st.sel[st.front] = +li.dataset.selRow; typing = null; drawSide(); sendSelect(); };
+    });
+    function arr() { var s = D(); return st.front === "shelf" ? s.carousel : st.front === "contents" ? s.contents.cards : null; }
+    function move(i, d) {
+      if (st.front === "timeline") return moveInYear(i, d);
+      var a = arr(), j = i + d; if (j < 0 || j >= a.length) return;
+      change(function () { var x = a.splice(i, 1)[0]; a.splice(j, 0, x); });
+      st.sel[st.front] = j; drawSide(); sendPreview();
+    }
+    $$("[data-up]", side).forEach(function (b) { b.onclick = function () { move(+b.dataset.up, -1); }; });
+    $$("[data-down]", side).forEach(function (b) { b.onclick = function () { move(+b.dataset.down, 1); }; });
+    if (list) {
+      var from = null;
+      $$("[data-drag]", list).forEach(function (li) {
+        li.addEventListener("dragstart", function (e) { from = +li.dataset.drag; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", from); li.classList.add("is-drag"); });
+        li.addEventListener("dragend", function () { li.classList.remove("is-drag"); });
+        li.addEventListener("dragover", function (e) { e.preventDefault(); li.classList.add("is-over"); });
+        li.addEventListener("dragleave", function () { li.classList.remove("is-over"); });
+        li.addEventListener("drop", function (e) {
+          e.preventDefault(); li.classList.remove("is-over");
+          var to = +li.dataset.drag; if (from == null || from === to) return;
+          var a = arr();
+          change(function () { var x = a.splice(from, 1)[0]; a.splice(to, 0, x); });
+          st.sel[st.front] = to; from = null; drawSide(); sendPreview();
+        });
+      });
+    }
+    // shelf
+    $$("[data-off]", side).forEach(function (b) { b.onclick = function () { var i = +b.dataset.off; change(function (s) { s.carousel.splice(i, 1); }); st.sel.shelf = Math.max(0, Math.min(i, D().carousel.length - 1)); drawSide(); }; });
+    var sa = $("[data-shelf-add]", side);
+    if (sa) sa.onchange = function () { if (!sa.value) return; var id = sa.value; change(function (s) { s.carousel.push(id); }); st.sel.shelf = D().carousel.length - 1; drawSide(); sendPreview(); };
+    $$("[data-num]", side).forEach(function (inp) {
+      inp.oninput = function () { var v = parseFloat(inp.value); change(function (s) { s[inp.dataset.num] = isNaN(v) || v < 0 ? 0 : v; }, { typing: "num:" + inp.dataset.num }); };
+    });
+    $$("[data-bool]", side).forEach(function (inp) { inp.onchange = function () { change(function (s) { s[inp.dataset.bool] = inp.checked; }); }; });
+    // contents
+    $$("[data-ct]", side).forEach(function (inp) { inp.oninput = function () { change(function (s) { s.contents[inp.dataset.ct] = inp.value; }, { typing: "ct:" + inp.dataset.ct }); }; });
+    $$('input[name="ct-columns"]', side).forEach(function (r) { r.onchange = function () { change(function (s) { s.contents.columns = r.value === "auto" ? "auto" : +r.value; }); }; });
+    $$('input[name="ct-numbers"]', side).forEach(function (r) { r.onchange = function () { change(function (s) { s.contents.numbers = r.value; }); }; });
+    $$('input[name="ct-grid"]', side).forEach(function (r) { r.onchange = function () { change(function (s) { s.contents.grid = r.value === "1"; }); }; });
+    var ac = $("[data-addcard]", side);
+    if (ac) ac.onclick = function () {
+      change(function (s) { var n = 1; while (s.contents.cards.some(function (c) { return c.id === "card-" + n; })) n++; s.contents.cards.push({ id: "card-" + n, title: "New card", art: "web", lines: [], works: [] }); });
+      st.sel.contents = D().contents.cards.length - 1; drawSide(); sendPreview();
+      var t = $('[data-card="title"]'); if (t) { t.focus(); t.select(); }
+    };
+    var ci = st.sel.contents;
+    $$("[data-card]", side).forEach(function (inp) {
+      inp.oninput = function () {
+        var k = inp.dataset.card, v = inp.value;
+        change(function (s) {
+          var c = s.contents.cards[ci];
+          if (k === "lines") c.lines = v.split("\n").map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 3);
+          else if (k === "url") { if (v.trim() && v.trim() !== "https://") c.url = v.trim(); else delete c.url; }
+          else c[k] = v;
+          if (k === "title" && /^card-\d+$/.test(c.id || "") && v.trim()) c.id = uniqueCardId(S.slugify(v), c, s.contents.cards);
+        }, { typing: "card:" + ci + k });
+      };
+    });
+    var ca = $("[data-card-art]", side);
+    if (ca) ca.onchange = function () { change(function (s) { s.contents.cards[ci].art = ca.value; }); };
+    $$("[data-card-work]", side).forEach(function (cb) {
+      cb.onchange = function () {
+        change(function (s) {
+          var c = s.contents.cards[ci], l = c.works = c.works || [], at = l.indexOf(cb.value);
+          if (cb.checked && at < 0) l.push(cb.value); else if (!cb.checked && at >= 0) l.splice(at, 1);
+        });
+      };
+    });
+    var dc = $("[data-dupcard]", side);
+    if (dc) dc.onclick = function () { change(function (s) { var c = clone(s.contents.cards[ci]); c.id = uniqueCardId(c.id, null, s.contents.cards); s.contents.cards.splice(ci + 1, 0, c); }); st.sel.contents = ci + 1; drawSide(); sendPreview(); };
+    var dl = $("[data-delcard]", side);
+    if (dl) dl.onclick = function () {
+      if (dl.dataset.sure !== "1") { dl.dataset.sure = "1"; dl.textContent = "Sure? Delete"; return; }
+      change(function (s) { s.contents.cards.splice(ci, 1); });
+      st.sel.contents = Math.max(0, ci - 1); drawSide(); sendPreview();
+    };
+    // timeline
+    $$("[data-tl]", side).forEach(function (inp) { inp.oninput = function () { var k = inp.dataset.tl, v = inp.value; change(function (s) { if (v) s.timeline[k] = v; else delete s.timeline[k]; }, { typing: "tl:" + k }); }; });
+    $$('input[name="tl-order"]', side).forEach(function (r) { r.onchange = function () { change(function (s) { s.timeline.order = r.value; }); }; });
+    $$('input[name="tl-perRow"]', side).forEach(function (r) { r.onchange = function () { change(function (s) { s.timeline.perRow = r.value === "auto" ? "auto" : +r.value; }); }; });
+    var ap = $("[data-addphase]", side);
+    if (ap) ap.onclick = function () { change(function (s) { s.timeline.phases.push({ label: "New phase", from: new Date().getFullYear(), to: new Date().getFullYear() }); }); };
+    $$("[data-ph]", side).forEach(function (inp) {
+      inp.oninput = function () {
+        var i = +inp.dataset.ph, k = inp.dataset.pk, v = inp.value;
+        change(function (s) { var ph = s.timeline.phases[i]; if (k === "label") ph.label = v; else { var n = parseInt(v, 10); if (isNaN(n)) delete ph[k]; else ph[k] = n; } }, { typing: "ph:" + i + k });
+      };
+    });
+    $$("[data-phdraft]", side).forEach(function (cb) { cb.onchange = function () { var i = +cb.dataset.phdraft; change(function (s) { if (cb.checked) s.timeline.phases[i].draft = true; else delete s.timeline.phases[i].draft; }); }; });
+    $$("[data-phdel]", side).forEach(function (b) { b.onclick = function () { var i = +b.dataset.phdel; change(function (s) { s.timeline.phases.splice(i, 1); }); }; });
+    var ta = $("[data-tl-add]", side);
+    if (ta) ta.onchange = function () {
+      if (!ta.value) return; var id = ta.value;
+      change(function (s) { s.timeline.items.push({ id: id, work: id, size: "m" }); });
+      st.sel.timeline = D().timeline.items.length - 1; drawSide(); sendPreview(); scrollToSel();
+    };
+    var am = $("[data-addmilestone]", side);
+    if (am) am.onclick = function () {
+      change(function (s) { s.timeline.items.push({ id: uniqueItemId("milestone", s.timeline.items), title: "Milestone", year: new Date().getFullYear(), lines: [], art: "award", size: "s" }); });
+      st.sel.timeline = D().timeline.items.length - 1; drawSide(); sendPreview(); scrollToSel();
+      var t = $('[data-ti="title"]'); if (t) { t.focus(); t.select(); }
+    };
+    var ti = st.sel.timeline;
+    $$("[data-ti]", side).forEach(function (inp) {
+      inp.oninput = function () {
+        var k = inp.dataset.ti, v = inp.value;
+        change(function (s) {
+          var it = s.timeline.items[ti];
+          if (k === "lines") { var l = v.split("\n").map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 3); if (l.length) it.lines = l; else delete it.lines; }
+          else if (k === "year") { var n = parseInt(v, 10); if (isNaN(n)) delete it.year; else it.year = n; }
+          else if (v.trim()) it[k] = v; else delete it[k];
+        }, { typing: "ti:" + ti + k });
+      };
+      if (inp.dataset.ti === "year") inp.onchange = function () { drawSide(); };   // regroup once the year is typed
+    });
+    var td = $("[data-ti-draft]", side);
+    if (td) td.onchange = function () { change(function (s) { var it = s.timeline.items[ti]; if (td.checked) it.draft = true; else delete it.draft; }); };
+    var tw = $("[data-tl-work]", side);
+    if (tw) tw.onchange = function () {
+      change(function (s) { var it = s.timeline.items[ti]; if (tw.value) { it.work = tw.value; if (/^(milestone|item)/.test(it.id || "")) it.id = uniqueItemId(tw.value, s.timeline.items, it); } else delete it.work; });
+    };
+    var tart = $("[data-tl-art]", side);
+    if (tart) tart.onchange = function () { change(function (s) { var it = s.timeline.items[ti]; if (tart.value) it.art = tart.value; else delete it.art; }); };
+    $$('input[name="ti-size"]', side).forEach(function (r) { r.onchange = function () { change(function (s) { s.timeline.items[ti].size = r.value; }); }; });
+    $$('input[name="ti-drop"]', side).forEach(function (r) { r.onchange = function () { change(function (s) { var it = s.timeline.items[ti]; if (r.value === "auto") delete it.drop; else it.drop = r.value; }); }; });
+    var th = $("[data-tlhide]", side);
+    if (th) th.onclick = function () { change(function (s) { var it = s.timeline.items[ti]; if (it.hidden) delete it.hidden; else it.hidden = true; }); };
+    var tdel = $("[data-tldel]", side);
+    if (tdel) tdel.onclick = function () {
+      if (tdel.dataset.sure !== "1") { tdel.dataset.sure = "1"; tdel.textContent = "Sure? Delete"; return; }
+      change(function (s) { s.timeline.items.splice(ti, 1); });
+      st.sel.timeline = null; drawSide(); sendPreview();
+    };
+  }
+  /* timeline arrows: swap with the neighbour shown above or below, within the same year */
+  function moveInYear(k, d) {
+    var conf = D().timeline, rows = timelineSorted(conf), at = rows.findIndex(function (r) { return r.k === k; }), other = rows[at + d];
+    if (!other || String(other.year) !== String(rows[at].year)) { toast("Change the year to move it to another year"); return; }
+    change(function (s) { var a = s.timeline.items, x = a[k]; a[k] = a[other.k]; a[other.k] = x; });
+    st.sel.timeline = other.k; drawSide(); sendPreview();
+  }
+  function uniqueCardId(base, self, cards) {
+    var id = base || "card", n = 1;
+    while (cards.some(function (c) { return c !== self && c.id === id; })) id = (base || "card") + "-" + (++n);
+    return id;
+  }
+  function uniqueItemId(base, items, self) {
+    var id = base, n = 1;
+    while (items.some(function (c) { return c !== self && c.id === id; })) id = base + "-" + (++n);
+    return id;
+  }
+
+  /* ---------- project pages ---------- */
+  function selectBlock(i, scroll) {
+    st.sel.project = i; typing = null; drawSide();
+    sendPreview(scroll !== false);
+    var row = $('[data-pick="' + i + '"]'); if (row) row.scrollIntoView({ block: "nearest" });
+  }
   function blockLabel(b) {
-    var t = b.type === "text" ? (b.heading || (b.body || "").slice(0, 40)) : b.type === "image" ? b.src : b.type === "gallery" ? (b.items || []).length + " images" :
+    var t = b.type === "text" ? (b.heading || (b.body || "").slice(0, 40)) : b.type === "image" ? b.src : b.type === "gallery" ? (b.items || []).length + " images" + (b.joined ? ", joined" : "") :
       b.type === "quote" ? b.text : b.type === "video" ? (b.src || b.youtube || b.vimeo) : b.type === "embed" ? b.url : b.type === "links" ? b.heading : "";
     return (t || "").toString().slice(0, 48);
   }
@@ -211,27 +644,22 @@
     });
     return rows;
   }
-
-  function drawSide() {
-    var p = P(), side = $("[data-side]"), blocks = p.blocks || [], rows = rowsOf(p), rowOf = {};
+  function projectPanel() {
+    var p = P(), blocks = p.blocks || [], rows = rowsOf(p), rowOf = {}, sel = st.sel.project;
     rows.forEach(function (r, k) { r.items.forEach(function (i) { rowOf[i] = { row: k, first: r.items[0] === i, wrapped: r.wanted && r.items[0] === i, n: r.items.length }; }); });
-    var keepScroll = side.scrollTop;
-    side.innerHTML =
-      '<div class="l-sec"><div class="l-sec-head"><h2>Page</h2><span class="m-muted">' + esc(p.title || st.slug) + "</span></div>" +
+    return '<div class="l-sec"><div class="l-sec-head"><h2>Page</h2><span class="m-muted">' + esc(p.title || st.slug) + "</span></div>" +
       '<ol class="l-list">' +
-      '<li class="l-item' + (st.sel === "header" ? " is-sel" : "") + '" data-pick="header"><span class="l-kind">Header</span><span class="l-what">Title, introduction and facts</span></li>' +
+      '<li class="l-item' + (sel === "header" ? " is-sel" : "") + '" data-pick="header"><span class="l-kind">Header</span><span class="l-what">Title, introduction and facts</span></li>' +
       blocks.map(function (b, i) {
         var r = rowOf[i];
-        return '<li class="l-item' + (st.sel === i ? " is-sel" : "") + (b.hidden ? " is-hidden" : "") + (r && !r.first ? " is-beside" : "") + '" data-pick="' + i + '" draggable="true" data-drag="' + i + '">' +
+        return '<li class="l-item' + (sel === i ? " is-sel" : "") + (b.hidden ? " is-hidden" : "") + (r && !r.first ? " is-beside" : "") + '" data-pick="' + i + '" draggable="true" data-bdrag="' + i + '">' +
           '<span class="m-grip" aria-hidden="true">&#8942;&#8942;</span>' +
           '<span class="l-kind">' + esc(BLOCK_NAMES[b.type] || b.type) + "</span>" +
           '<span class="l-what">' + esc(blockLabel(b)) + "</span>" +
           '<span class="l-w">' + (b.hidden ? "hidden" : (WIDTHS.filter(function (w) { return w[0] === widthOf(b); })[0] || ["", ""])[1]) + (r && !r.first ? " · beside" : "") + "</span></li>";
       }).join("") + "</ol>" +
       '<div class="l-add"><span class="m-label">Add after the selected block</span>' + Object.keys(BLOCK_NAMES).map(function (k) { return '<button type="button" class="m-btn m-small" data-add="' + k + '">+ ' + BLOCK_NAMES[k] + "</button>"; }).join("") + "</div></div>" +
-      '<div class="l-sec l-inspector">' + (st.sel === "header" ? headerPanel(p) : blockPanel(blocks[st.sel], st.sel, rowOf[st.sel])) + "</div>";
-    side.scrollTop = keepScroll;
-    wireSide(side);
+      '<div class="l-sec l-inspector">' + (sel === "header" ? headerPanel(p) : blockPanel(blocks[sel], sel, rowOf[sel])) + "</div>";
   }
 
   function headerPanel(p) {
@@ -268,6 +696,7 @@
       fld("Position in the row", seg("ll-align", [["start", "Left"], ["center", "Centre"], ["end", "Right"]], l.align || "start"), "Used when the row is narrower than full. The first block of a row sets it.") +
       fld("Vertical alignment", seg("ll-valign", [["start", "Top"], ["center", "Middle"], ["end", "Bottom"]], l.valign || "start"), "For blocks of different heights side by side.") +
       fld("Space above", seg("ll-space", [["none", "None"], ["small", "Small"], ["normal", "Normal"], ["large", "Large"]], l.space || "normal")) +
+      (b.type === "gallery" ? fld("Images", seg("gal-joined", [["0", "Separate"], ["1", "Joined, as a spread"]], b.joined ? "1" : "0"), "Joined puts the pages side by side with no gap, like the spread of a book. On phones they stack.") : "") +
       (media ? fld("Image shape", seg("ll-ratio", [["original", "Original"], ["16/9", "16:9"], ["3/2", "3:2"], ["4/3", "4:3"], ["1/1", "Square"], ["3/4", "Portrait"]], l.ratio || "original"), "Other shapes crop the image; a click still opens the whole image.") +
         (l.ratio && l.ratio !== "original" ? fld("Keep in view", seg("ll-focus", [["center", "Centre"], ["top", "Top"], ["bottom", "Bottom"], ["left", "Left"], ["right", "Right"]], l.focus || "center")) : "") : "") +
       (b.type === "text" ? fld("Heading", seg("ll-text", [["side", "Beside the text"], ["stacked", "Above the text"]], l.text || "side"), "Beside only when the block is wide enough; otherwise above.") +
@@ -318,33 +747,32 @@
     if (!Object.keys(b.layout).length) delete b.layout;
   }
 
-  function wireSide(side) {
+  function wireProject(side) {
     $$("[data-pick]", side).forEach(function (li) {
-      li.onclick = function (e) { if (e.target.closest("button")) return; select(li.dataset.pick === "header" ? "header" : +li.dataset.pick); };
+      li.onclick = function (e) { if (e.target.closest("button")) return; selectBlock(li.dataset.pick === "header" ? "header" : +li.dataset.pick); };
     });
     // drag to reorder blocks
     var from = null;
-    $$("[data-drag]", side).forEach(function (li) {
-      li.addEventListener("dragstart", function (e) { from = +li.dataset.drag; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", from); li.classList.add("is-drag"); });
+    $$("[data-bdrag]", side).forEach(function (li) {
+      li.addEventListener("dragstart", function (e) { from = +li.dataset.bdrag; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", from); li.classList.add("is-drag"); });
       li.addEventListener("dragend", function () { li.classList.remove("is-drag"); });
       li.addEventListener("dragover", function (e) { e.preventDefault(); li.classList.add("is-over"); });
       li.addEventListener("dragleave", function () { li.classList.remove("is-over"); });
       li.addEventListener("drop", function (e) {
         e.preventDefault(); li.classList.remove("is-over");
-        var to = +li.dataset.drag; if (from == null || from === to) return;
+        var to = +li.dataset.bdrag; if (from == null || from === to) return;
         change(function (p) { var x = p.blocks.splice(from, 1)[0]; p.blocks.splice(to, 0, x); });
-        select(to); from = null;
+        selectBlock(to); from = null;
       });
     });
     $$("[data-add]", side).forEach(function (bt) {
       bt.onclick = function () {
-        var at = typeof st.sel === "number" ? st.sel + 1 : 0;
+        var at = typeof st.sel.project === "number" ? st.sel.project + 1 : 0;
         change(function (p) { p.blocks = p.blocks || []; p.blocks.splice(at, 0, newBlock(bt.dataset.add)); });
-        select(at);
+        selectBlock(at);
       };
     });
     var insp = $(".l-inspector", side);
-    // header
     $$('input[name^="lh-"]', insp).forEach(function (r) {
       r.onchange = function () {
         var k = r.name.slice(3), def = { header: "left", facts: "side", intro: "normal", introAlign: "left" }[k];
@@ -357,22 +785,21 @@
     $$("[data-factup]", insp).forEach(function (bt) { bt.onclick = function () { var i = +bt.dataset.factup; if (i) change(function (p) { var x = p.meta.splice(i, 1)[0]; p.meta.splice(i - 1, 0, x); }); }; });
     $$("[data-factdel]", insp).forEach(function (bt) { bt.onclick = function () { change(function (p) { p.meta.splice(+bt.dataset.factdel, 1); }); }; });
     var fa = $("[data-factadd]", insp); if (fa) fa.onclick = function () { change(function (p) { p.meta = p.meta || []; p.meta.push(["", ""]); }); };
-
-    // text fields (header or block)
     $$("[data-k]", insp).forEach(function (inp) {
       inp.oninput = function () {
-        var k = inp.dataset.k, v = inp.value;
+        var k = inp.dataset.k, v = inp.value, sel = st.sel.project;
         change(function (p) {
-          var target = st.sel === "header" ? p : p.blocks[st.sel];
+          var target = sel === "header" ? p : p.blocks[sel];
           if (v === "" && k !== "title") delete target[k]; else target[k] = v;
-        }, { typing: st.sel + ":" + k });
-        if (st.sel !== "header") { var li = $('[data-pick="' + st.sel + '"] .l-what'); if (li) li.textContent = blockLabel(P().blocks[st.sel]); }
+        }, { typing: sel + ":" + k });
+        if (sel !== "header") { var li = $('[data-pick="' + sel + '"] .l-what'); if (li) li.textContent = blockLabel(P().blocks[sel]); }
       };
     });
-    if (st.sel === "header") return;
-    var i = st.sel;
+    if (st.sel.project === "header") return;
+    var i = st.sel.project;
     $$('input[name^="ll-"]', insp).forEach(function (r) { r.onchange = function () { change(function (p) { setLayout(p.blocks[i], r.name.slice(3), r.value); }); }; });
     $$('input[name="gal-columns"]', insp).forEach(function (r) { r.onchange = function () { change(function (p) { p.blocks[i].columns = +r.value; }); }; });
+    $$('input[name="gal-joined"]', insp).forEach(function (r) { r.onchange = function () { change(function (p) { if (r.value === "1") p.blocks[i].joined = true; else delete p.blocks[i].joined; }); }; });
     $$("[data-item]", insp).forEach(function (inp) {
       inp.oninput = function () {
         change(function (p) {
@@ -387,16 +814,16 @@
     $$("[data-move]", insp).forEach(function (bt) {
       bt.onclick = function () {
         var j = i + +bt.dataset.move; if (j < 0 || j >= P().blocks.length) return;
-        change(function (p) { var x = p.blocks.splice(i, 1)[0]; p.blocks.splice(j, 0, x); }); select(j);
+        change(function (p) { var x = p.blocks.splice(i, 1)[0]; p.blocks.splice(j, 0, x); }); selectBlock(j);
       };
     });
-    $("[data-dup]", insp).onclick = function () { change(function (p) { p.blocks.splice(i + 1, 0, clone(p.blocks[i])); }); select(i + 1); };
+    $("[data-dup]", insp).onclick = function () { change(function (p) { p.blocks.splice(i + 1, 0, clone(p.blocks[i])); }); selectBlock(i + 1); };
     $("[data-hide]", insp).onclick = function () { change(function (p) { var b = p.blocks[i]; if (b.hidden) delete b.hidden; else b.hidden = true; }); };
     $("[data-del]", insp).onclick = function () {
       var bt = this;
       if (bt.dataset.sure !== "1") { bt.dataset.sure = "1"; bt.textContent = "Sure? Delete"; return; }
       change(function (p) { p.blocks.splice(i, 1); });
-      select(Math.min(i, P().blocks.length - 1) < 0 ? "header" : Math.min(i, P().blocks.length - 1));
+      selectBlock(Math.min(i, P().blocks.length - 1) < 0 ? "header" : Math.min(i, P().blocks.length - 1));
     };
   }
 
@@ -405,6 +832,7 @@
       quote: { type: "quote", text: "A short statement." }, video: { type: "video", src: "" }, embed: { type: "embed", url: "https://" }, links: { type: "links", items: [{ label: "", url: "" }] }, spacer: { type: "spacer" } })[type];
   }
 
+  /* image names for the file fields: those the page uses, plus those in the folder on GitHub */
   function listImages(slug) {
     var set = new Set();
     (st.draft[slug].blocks || []).forEach(function (b) {
@@ -412,25 +840,36 @@
       (b.items || []).forEach(function (x) { if (typeof x === "string") set.add(x); else if (x.src) set.add(x.src); });
     });
     st.images[slug] = Array.from(set);
-    var repo = st.site.repo;
-    if (!repo) return;
-    fetch("https://api.github.com/repos/" + repo + "/contents/projects/" + encodeURIComponent(slug)).then(function (r) { return r.ok ? r.json() : []; })
-      .then(function (list) { (list || []).forEach(function (f) { if (f.type === "file" && IMG_EXT.test(f.name) && f.name !== "cover.webp") set.add(f.name); }); st.images[slug] = Array.from(set).sort(); })
-      .catch(function () {});
+    window.Repo.list("projects/" + slug + "/").then(function (paths) {
+      (paths || []).forEach(function (p) { var n = p.slice(("projects/" + slug + "/").length); if (n.indexOf("/") < 0 && IMG_EXT.test(n) && n !== "cover.webp") set.add(n); });
+      st.images[slug] = Array.from(set).sort();
+    });
   }
 
   /* ---------- download ---------- */
   function download() {
-    var slugs = changedSlugs();
-    if (!slugs.length) { toast("Nothing has changed yet"); return; }
-    var dashes = slugs.some(function (s) { return /[\u2013\u2014]/.test(pretty(st.draft[s])); });
-    var entries = slugs.map(function (s) { return { name: "projects/" + s + "/project.json", data: new TextEncoder().encode(pretty(st.draft[s])) }; });
-    entries.push({ name: "UPLOAD-NOTES.txt", data: new TextEncoder().encode("Upload the projects folder in this zip to the root of the repository (Add file, Upload files),\nthen commit. Each project.json replaces the published one.\n\n" + entries.map(function (e) { return e.name; }).join("\n") + "\n") });
-    var d = new Date(), stamp = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
-    var a = document.createElement("a");
-    a.href = URL.createObjectURL(window.Zip.make(entries)); a.download = "works-layout-" + stamp + ".zip";
-    document.body.appendChild(a); a.click(); a.remove();
-    toast("Downloaded " + slugs.length + " project" + (slugs.length > 1 ? "s" : "") + ". Upload the projects folder on GitHub, then commit." + (dashes ? " Note: some text has long dashes." : ""));
+    var slugs = changedSlugs(), json = [];
+    if (siteChanged()) json.push({ path: "content/site.json", base: st.site, mine: st.draftSite, why: "Front page: " + siteParts().join(", ") });
+    slugs.forEach(function (s) { json.push({ path: "projects/" + s + "/project.json", base: st.live[s], mine: st.draft[s], why: "Layout and text of " + (st.titles[s] || s) }); });
+    if (!json.length) { toast("Nothing has changed yet"); return; }
+    var dashes = json.some(function (f) { return /[\u2013\u2014]/.test(pretty(f.mine)); });
+    window.Repo.save({
+      tool: "layout", title: "Download layout changes", json: json,
+      notes: dashes ? ["Some text has long dashes (en or em). The writing rule is commas, semicolons, parentheses or periods."] : [],
+      done: function (res) {
+        var site = res.json["content/site.json"];
+        if (site) { st.site = clone(site); st.draftSite = clone(site); }
+        slugs.forEach(function (s) { var p = res.json["projects/" + s + "/project.json"]; if (p) { st.live[s] = clone(p); st.draft[s] = clone(p); } });
+        saveDraft(); if (st.mode === "home") showHome(); else { drawSide(); sendPreview(); }
+      }
+    });
+  }
+  function siteParts() {
+    var out = [];
+    ["front", "carousel", "autoplaySeconds", "showIndex", "contents", "timeline"].forEach(function (k) {
+      if (JSON.stringify(st.site[k]) !== JSON.stringify(st.draftSite[k])) out.push({ front: "which style is live", carousel: "books on the shelf", autoplaySeconds: "shelf speed", showIndex: "work list button", contents: "contents cards", timeline: "timeline" }[k]);
+    });
+    return out.length ? out : ["settings"];
   }
 
   function toast(msg) {
@@ -438,29 +877,5 @@
     setTimeout(function () { t.classList.add("out"); }, 3600); setTimeout(function () { t.remove(); }, 4200);
   }
 
-  function publishNow() {
-    var slugs = changedSlugs();
-    if (!slugs.length) { toast("Nothing has changed yet"); return; }
-    window.GH.publish({
-      title: "Publish layout changes",
-      message: "Layout: " + slugs.map(function (s) { return st.titles[s] || s; }).join(", "),
-      build: function () {
-        var plan = { files: [], conflicts: [], notes: [] };
-        return Promise.all(slugs.map(function (s) {
-          var path = "projects/" + s + "/project.json";
-          return window.GH.read(path).then(function (t) {
-            if (t == null) plan.conflicts.push(path + " is no longer on GitHub");
-            else if (pretty(JSON.parse(t)) !== pretty(st.live[s])) plan.conflicts.push(path + " was changed on GitHub (perhaps in the site manager)");
-            plan.files.push({ path: path, text: pretty(st.draft[s]), why: "Layout and text" });
-          });
-        })).then(function () { return plan; });
-      },
-      done: function () {
-        slugs.forEach(function (s) { st.live[s] = JSON.parse(pretty(st.draft[s])); });
-        saveDraft();
-      }
-    });
-  }
-
-  window.LayoutEditor = { state: st, select: select };
+  window.LayoutEditor = { state: st, openFront: openFront, openProject: openProject, showHome: showHome, select: selectBlock };
 })();

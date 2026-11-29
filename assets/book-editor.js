@@ -1,6 +1,7 @@
-/* Book effect editor: sliders from a flat block to a full book, previewed on
-   the real front page. Saves site.json "book". Changes stay in this browser
-   until downloaded. */
+/* Book effect editor: sliders from a flat block to a full book, for the
+   Bookshelf front page, previewed on the real page (always the shelf, whichever
+   style is live). Saves site.json "book". Changes stay in this browser until
+   downloaded as a zip (assets/repo.js). */
 (function () {
   "use strict";
 
@@ -56,8 +57,8 @@
   function siteWith(b) { var s = JSON.parse(JSON.stringify(st.site)), t = tidy(b); if (Object.keys(t).length) s.book = t; else delete s.book; return s; }
   function changed() { return pretty(siteWith(st.book)) !== pretty(siteWith(st.live)); }
 
-  window.GH.read("content/site.json").then(function (t) { if (t == null) throw new Error("content/site.json not found"); return JSON.parse(t); }).then(function (site) {
-    if (site.repo) window.GH.setFallbackRepo(site.repo);
+  window.Repo.read("content/site.json").then(function (t) { if (t == null) throw new Error("content/site.json not found"); return JSON.parse(t); }).then(function (site) {
+    window.Repo.setName(site.repo);
     st.site = site; st.live = tidy(site.book || {}); st.book = JSON.parse(JSON.stringify(st.live));
     try {
       var d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
@@ -65,7 +66,8 @@
     } catch (e) {}
     st.effect = guessEffect();
     buildTop(); drawSide(); status();
-    $("[data-preview]").src = "index.html?bookpreview=1";
+    // the shelf, even when another style is the live front page
+    $("[data-preview]").src = "index.html?front=shelf&preview=1";
     fitFrame();
   }).catch(function (err) {
     $("[data-side]").innerHTML = '<p class="m-error">Could not load the site (' + esc(err.message) + ").</p>";
@@ -114,8 +116,6 @@
     $("[data-redo]").onclick = function () { if (!st.future.length) return; st.hist.push(JSON.stringify(st.book)); st.book = JSON.parse(st.future.pop()); st.effect = guessEffect(); drawSide(); saveDraft(); send(); };
     $("[data-revert]").onclick = function () { snapshot(); st.book = JSON.parse(JSON.stringify(st.live)); st.effect = guessEffect(); drawSide(); saveDraft(); send(); toast("Back to the published book effect"); };
     $("[data-download]").onclick = download;
-    $("[data-publish]").onclick = publishNow;
-    window.GH.button($("[data-gh]"));
     document.addEventListener("keydown", function (e) {
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z") return;
       if (document.activeElement.tagName === "INPUT" && document.activeElement.type === "number") return;
@@ -128,7 +128,7 @@
     var d = DEVICES.filter(function (x) { return x.id === st.device; })[0] || DEVICES[0];
     $$("[data-device]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.device === d.id)); });
     var stage = $("[data-stage]"), frame = $("[data-frame]"), iframe = $("[data-preview]");
-    var k = Math.min(1, (stage.clientWidth - 48) / d.w, (stage.clientHeight - 70) / d.h);
+    var k = Math.min(1, (stage.clientWidth - 48) / d.w, (stage.clientHeight - 84) / d.h);
     iframe.style.width = d.w + "px"; iframe.style.height = d.h + "px"; iframe.style.transform = "scale(" + k + ")";
     frame.style.width = d.w * k + "px"; frame.style.height = d.h * k + "px";
     $("[data-device-label]").textContent = d.label + " · " + d.w + " px wide" + (k < 1 ? " · shown at " + Math.round(k * 100) + "%" : "") + " · click books to turn them";
@@ -148,7 +148,8 @@
     var side = $("[data-side]"), keep = side.scrollTop;
     side.innerHTML =
       '<div class="l-sec"><div class="l-sec-head"><h2>Book effect</h2></div>' +
-      '<p class="m-hint">From a flat block to a full book. The master slider moves every surface setting together; the sliders below fine tune each one. 65 is the look the site was designed with.</p>' +
+      '<p class="m-hint">The look of the books on the <strong>Bookshelf</strong> front page, from a flat block to a full book. The master slider moves every surface setting together; the sliders below fine tune each one. 65 is the look the site was designed with.</p>' +
+      (S.liveFront(st.site) !== "shelf" ? '<p class="l-note b-note">Visitors see the ' + S.FRONT_NAMES[S.liveFront(st.site)].toLowerCase() + ' now; the book effect shows once the Bookshelf is the front page (<a href="layout.html?front=shelf">Layout editor</a>). The cards and the timeline are arranged there too.</p>' : "") +
       '<div class="c-field b-master"><span class="m-label"><span>Block</span><span>Book</span></span>' +
       '<div class="c-slider"><input type="range" min="0" max="100" step="1" value="' + st.effect + '" data-master aria-label="Book effect">' +
       '<input type="number" min="0" max="100" step="1" value="' + st.effect + '" data-mastern aria-label="Book effect value"><span></span></div></div>' +
@@ -191,41 +192,22 @@
     $$("[data-reset]", side).forEach(function (b) { b.onclick = function () { snapshot(); delete st.book[b.dataset.reset]; drawSide(); saveDraft(); send(); }; });
   }
 
+  /* download: only "book" in site.json changes */
   function download() {
     if (!changed()) { toast("Nothing has changed yet"); return; }
-    var entries = [
-      { name: "content/site.json", data: new TextEncoder().encode(pretty(siteWith(st.book))) },
-      { name: "UPLOAD-NOTES.txt", data: new TextEncoder().encode("Upload the content folder in this zip to the root of the repository (Add file, Upload files), then commit.\nIt replaces content/site.json; only the \"book\" settings changed.\nIf another tool has unsaved changes to site.json, upload those first, then reopen this tool.\n") }
-    ];
-    var d = new Date(), stamp = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
-    var a = document.createElement("a");
-    a.href = URL.createObjectURL(window.Zip.make(entries)); a.download = "works-book-" + stamp + ".zip";
-    document.body.appendChild(a); a.click(); a.remove();
-    toast("Downloaded. Upload the content folder on GitHub, then commit.");
+    window.Repo.save({
+      tool: "book", title: "Book effect settings",
+      json: [{ path: "content/site.json", base: st.site, mine: siteWith(st.book), why: "Book effect only" }],
+      done: function (res) {
+        var site = res.json["content/site.json"];
+        if (site) { st.site = JSON.parse(JSON.stringify(site)); st.live = tidy(site.book || {}); st.book = JSON.parse(JSON.stringify(st.live)); }
+        st.effect = guessEffect(); saveDraft(); drawSide(); send();
+      }
+    });
   }
   function toast(msg) {
     var t = document.createElement("div"); t.className = "m-toast"; t.textContent = msg; document.body.appendChild(t);
     setTimeout(function () { t.classList.add("out"); }, 3400); setTimeout(function () { t.remove(); }, 4000);
-  }
-  /* this tool owns only "book" in site.json */
-  function publishNow() {
-    if (!changed()) { toast("Nothing has changed yet"); return; }
-    var mine = tidy(st.book), merged = null;
-    window.GH.publish({
-      title: "Publish the book effect",
-      message: "Book effect settings",
-      build: function () {
-        return window.GH.read("content/site.json").then(function (t) {
-          var remote = JSON.parse(t), plan = { files: [], conflicts: [], notes: [] };
-          if (pretty(tidy(remote.book || {})) !== pretty(tidy(st.live))) plan.conflicts.push("The book effect in content/site.json was changed on GitHub");
-          merged = remote;
-          if (Object.keys(mine).length) merged.book = mine; else delete merged.book;
-          if (pretty(merged) !== t) plan.files.push({ path: "content/site.json", text: pretty(merged), why: "Book effect only" });
-          return plan;
-        });
-      },
-      done: function () { st.site = merged; st.live = JSON.parse(JSON.stringify(mine)); saveDraft(); }
-    });
   }
 
   window.BookEditor = { state: st, fromEffect: fromEffect };

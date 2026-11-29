@@ -1,0 +1,46 @@
+{
+  "title": "Architect's Center",
+  "subtitle": "A gallery for nature inspired architecture under a Voronoi shell",
+  "category": "Academic",
+  "shelf": {
+    "art": "gallery",
+    "tone": "mid",
+    "spine": "Architect's Center"
+  },
+  "meta": [
+    [
+      "Type",
+      "Individual project, Level 3 Term 1"
+    ],
+    [
+      "Duration",
+      "Four weeks"
+    ],
+    [
+      "Studio coordinator",
+      "Dr. Mohammed Zakiul Islam"
+    ],
+    [
+      "Facade",
+      "Voronoi shell from a Grasshopper script"
+    ]
+  ],
+  "intro": "A gallery for an architect who draws on nature and applies biomimicry. The building takes on the same ethos: a Voronoi shell wraps the galleries, so the house of the work becomes a piece of it.\n\nSculptures and installations stand in an open gallery on the roof, in daylight, while sheets and drawings stay in the protected indoor gallery. Stairs are made to be seen and draw visitors from the bottom to the top, a water channel open to the sky runs through the building to cool it, and services are few and easy to maintain, with universal access throughout.",
+  "blocks": [
+    {
+      "type": "gallery",
+      "columns": 2,
+      "joined": true,
+      "items": [
+        {
+          "src": "01.webp",
+          "alt": "Plans, sections and an interior view"
+        },
+        {
+          "src": "02.webp",
+          "alt": "Exploded axonometric of the Voronoi shell and the facade script"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "title": "Shakharia Residence",
+  "subtitle": "A two storied house for an extended family, and a retreat, on a flood prone site",
+  "category": "Residential",
+  "shelf": {
+    "art": "residence",
+    "tone": "light",
+    "spine": "Shakharia Residence"
+  },
+  "meta": [
+    [
+      "Site",
+      "Shakharia, Tangail, Bangladesh"
+    ],
+    [
+      "Program",
+      "A two storied residence for an extended family that is also a vacation retreat"
+    ]
+  ],
+  "intro": "The ground floor is raised 3.5 feet above the frequent floods. In a cooling dominated climate the south facade stays open to the prevailing wind, extended floor slabs shade it from the sun, and thick walls on the west hold back the afternoon heat.\n\nA central indoor flower garden brings seasonal scents into the house, so its atmosphere changes through the year. The massing keeps to two storeys and light colours, with courtyards on either side, to sit quietly in the rural scale of Shakharia.",
+  "blocks": [
+    {
+      "type": "gallery",
+      "columns": 2,
+      "joined": true,
+      "items": [
+        {
+          "src": "01.webp",
+          "alt": "South view of the residence"
+        },
+        {
+          "src": "02.webp",
+          "alt": "South elevation and interior spaces"
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "heading": "Cross ventilation",
+      "body": "Openings on the north and south facades line up with the prevailing southern wind, so air moves through the house without mechanical cooling, while thermal mass and shaded verandas keep the rooms comfortable at the peak of summer."
+    },
+    {
+      "type": "gallery",
+      "columns": 2,
+      "joined": true,
+      "items": [
+        {
+          "src": "03.webp",
+          "alt": "Ground floor plan and dimension details"
+        },
+        {
+          "src": "04.webp",
+          "alt": "Views in the rural landscape"
+        }
+      ]
+    }
+  ]
+}

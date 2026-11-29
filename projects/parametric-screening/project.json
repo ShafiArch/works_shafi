@@ -1,0 +1,51 @@
+{
+  "title": "Parametric Screening for a Window Aperture",
+  "subtitle": "A CNC cut timber frame with laser cut screening, from one parametric surface",
+  "year": "2024",
+  "category": "Fabrication",
+  "shelf": {
+    "art": "fabrication",
+    "tone": "dark",
+    "spine": "Parametric Screening"
+  },
+  "meta": [
+    [
+      "Type",
+      "Individual project, MS year 1, quarter 1"
+    ],
+    [
+      "Course",
+      "Introduction to Digital Fabrication"
+    ],
+    [
+      "Studio instructor",
+      "Bryan Washko"
+    ],
+    [
+      "Tools",
+      "Rhino, Grasshopper, CNC router, laser cutter"
+    ],
+    [
+      "Materials",
+      "CNC cut timber frame, laser cut C flute screening"
+    ]
+  ],
+  "intro": "A screen for a window aperture that is both pattern and structure. A parametric surface modelled in Rhino and Grasshopper was turned into a triangular mesh, which kept the form lively while making it buildable.\n\nThe mesh gave the toolpaths for CNC cut timber bones, discs and joints, and the files for the laser cut C flute screening. The frame was assembled, the screening fixed to it, and the whole checked and adjusted for stability.",
+  "blocks": [
+    {
+      "type": "image",
+      "src": "01.webp",
+      "alt": "From the parametric surface to the triangulated screen and its parts"
+    },
+    {
+      "type": "links",
+      "heading": "More",
+      "items": [
+        {
+          "label": "Fabrication Works, the website",
+          "url": "https://shafiarch.github.io/works_fabrications/"
+        }
+      ]
+    }
+  ]
+}

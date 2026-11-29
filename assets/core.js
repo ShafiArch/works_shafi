@@ -6,11 +6,11 @@
   var cache = {};
   function getJSON(url) {
     if (!cache[url]) {
-      // the site tools, once connected to GitHub, read the repository itself so
-      // they never start from a published copy that has not caught up yet
-      var tool = window.GH && window.GH.connected() && document.body && document.body.classList.contains("page-manage") && !/^https?:/i.test(url);
+      // the site tools read the repository itself (assets/repo.js), so they never
+      // start from a published copy that has not caught up yet
+      var tool = window.Repo && document.body && document.body.classList.contains("page-manage") && !/^https?:/i.test(url);
       cache[url] = tool
-        ? window.GH.read(url).then(function (t) { if (t == null) throw new Error("404 " + url); return JSON.parse(t); })
+        ? window.Repo.read(url).then(function (t) { if (t == null) throw new Error("404 " + url); return JSON.parse(t); })
         : fetch(url, { cache: "no-cache" }).then(function (r) {
           if (!r.ok) throw new Error(r.status + " " + url);
           return r.json();
@@ -157,12 +157,17 @@
     top.appendChild(box);
   }
 
-  /* Cover animation settings live in site.json "covers": { "default": {...},
-     "books": { "<id>": {...} } }. A book's own values override the default.
-     Values: size (1 = normal box), x and y (offset, % of cover width),
+  /* Cover animation settings live in site.json "covers". Each front style has its own:
+       bookshelf  "default": {...}, "books": { "<work id>": {...} }
+       cards      "contents": { "default": {...}, "items": { "<card id>": {...} } }
+       timeline   "timeline": { "default": {...}, "items": { "<item id>": {...} } }
+     An item's own values override the default of its place.
+     Values: size (1 = normal box), x and y (offset, % of the box width),
      speed, ink { weight, opacity }, accent { weight, opacity }. */
-  function coverStyle(site, id) {
-    var c = site.covers || {}, d = c["default"] || {}, b = (c.books || {})[id] || {};
+  var PLACES = { shelf: 1, contents: 1, timeline: 1 };
+  function coverStyle(site, id, place) {
+    var c = site.covers || {}, sec = place === "contents" || place === "timeline" ? c[place] || {} : null;
+    var d = (sec || c)["default"] || {}, b = (sec ? sec.items || {} : c.books || {})[id] || {};
     return {
       size: pick(b.size, d.size), x: pick(b.x, d.x), y: pick(b.y, d.y), speed: pick(b.speed, d.speed),
       ink: Object.assign({}, d.ink || {}, b.ink || {}), accent: Object.assign({}, d.accent || {}, b.accent || {})
@@ -175,6 +180,18 @@
     canvas.style.setProperty("--art-x", lim(cs.x, -45, 45, 0));
     canvas.style.setProperty("--art-y", lim(cs.y, -60, 20, 0));
   }
+
+  /* Which front page to show: ?front= in the address overrides site.json "front";
+     a ?group= link always uses the cards. */
+  var FRONTS = ["shelf", "contents", "timeline"];
+  var FRONT_NAMES = { shelf: "Bookshelf", contents: "Contents cards", timeline: "Timeline" };
+  function frontStyle(site) {
+    var q = new URLSearchParams(location.search);
+    if (q.get("group")) return "contents";
+    var f = q.get("front") || (site && site.front) || "shelf";
+    return FRONTS.indexOf(f) > -1 ? f : "shelf";
+  }
+  function liveFront(site) { var f = site && site.front; return FRONTS.indexOf(f) > -1 ? f : "shelf"; }
 
   /* Book effect: site.json "book". Plain numbers in the units the editor shows.
      Defaults are the look the site was designed with. */
@@ -217,6 +234,20 @@
     return v;
   }
 
+  /* Light copies of project images (tools/images.py copies): the page shows the
+     copy, a click opens the original. Resolves to { "projects/x/01.webp": {copy, w, h} }. */
+  var copies = null;
+  function webCopies() {
+    if (!copies) copies = fetch("content/web-copies.json", { cache: "no-cache" })
+      .then(function (r) { return r.ok ? r.json() : {}; })
+      .then(function (d) { return (d && d.files) || {}; })
+      .catch(function () { return {}; });
+    return copies;
+  }
+
+  /* The back link on project pages names the front page */
+  function backLabel(site) { return { shelf: "Shelf", contents: "Contents", timeline: "Timeline" }[liveFront(site)]; }
+
   /* Typographic cover for entries without an image. */
   function typeCover(item, site) {
     var s = item.shelf || {};
@@ -229,6 +260,8 @@
   window.Site = {
     getJSON: getJSON, loadShelf: loadShelf, loadSite: loadSite, entryId: entryId, slugify: slugify, resolveEntry: resolveEntry, projectBase: projectBase,
     abs: abs, esc: esc, md: md, inline: inline, pad: pad, renderChrome: renderChrome,
-    typeCover: typeCover, BOOK: BOOK, bookValues: bookValues, applyBook: applyBook, coverStyle: coverStyle, applyCoverBox: applyCoverBox, linkAttrs: linkAttrs, isURL: isURL
+    typeCover: typeCover, BOOK: BOOK, bookValues: bookValues, applyBook: applyBook, coverStyle: coverStyle, applyCoverBox: applyCoverBox, linkAttrs: linkAttrs, isURL: isURL,
+    FRONTS: FRONTS, FRONT_NAMES: FRONT_NAMES, frontStyle: frontStyle, liveFront: liveFront, PLACES: PLACES,
+    webCopies: webCopies, backLabel: backLabel
   };
 })();

@@ -1,11 +1,12 @@
 /* Front page, "contents" layout: a row of numbered cards on a faint grid, each
    with a light grey block and a live line drawing, a title and up to three short
-   lines. Chosen with "front": "contents" in content/site.json (the other choice is
-   "shelf", the bookshelf). ?front=shelf or ?front=contents in the address previews
-   either one without changing anything.
+   lines. assets/front.js chooses the layout and calls Contents.build().
 
    site.json "contents": {
      "title": "Contents",
+     "columns": "auto",          // or 4 to 8: cards per row on wide screens
+     "numbers": "alternate",     // or "top", "bottom": where the card numbers sit
+     "grid": true,               // the faint drafting grid behind the page
      "cards": [{ "id", "title", "art", "lines": ["...", "..."], "works": ["work id", ...], "url": "" }]
    }
    A card with one work opens it; with several it opens index.html?group=<id>,
@@ -34,9 +35,9 @@
     return { id: it.id, title: it.title, art: (it.shelf && it.shelf.art) || "web", lines: lines, href: it.href, ext: external(it) };
   }
 
-  function cardHTML(c, i) {
-    var tag = c.href ? "a" : "div";
-    return "<" + tag + ' class="ct-card' + (c.href ? "" : " is-soon") + (i % 2 ? " is-even" : "") + '"' +
+  function cardHTML(c, i, numbers) {
+    var tag = c.href ? "a" : "div", low = numbers === "bottom" || (numbers !== "top" && i % 2);
+    return "<" + tag + ' class="ct-card' + (c.href ? "" : " is-soon") + (low ? " is-even" : "") + '"' +
       (c.href ? ' href="' + esc(c.href) + '"' + c.ext : "") + ' data-i="' + i + '">' +
       '<span class="ct-fig"><span class="ct-block"></span><span class="ct-num">' + (i + 1) + ".</span>" +
       '<canvas class="ct-canvas" data-art="' + esc(c.art) + '" aria-hidden="true"></canvas></span>' +
@@ -45,13 +46,19 @@
       "</" + tag + ">";
   }
 
-  function build(site, works, groupId) {
-    var root = document.querySelector("[data-contents]");
-    var shelf = document.querySelector("[data-shelf]");
-    if (shelf) shelf.hidden = true;
-    root.hidden = false;
+  /* cards per row on wide screens: a set number, or as many as fit in one or two even rows */
+  function columns(conf, n) {
+    var c = parseInt(conf.columns, 10);
+    if (c >= 3 && c <= 8) return c;
+    if (n <= 5) return 0;          // a few cards sit at the right, at their natural width
+    return n <= 8 ? n : Math.min(8, Math.ceil(n / 2));
+  }
+
+  function build(root, site, works, groupId, opts) {
+    opts = opts || {};
     document.body.classList.add("front-contents");
     var conf = site.contents || {}, byId = {};
+    document.body.classList.toggle("no-grid", conf.grid === false);
     works.forEach(function (w) { byId[w.id] = w; });
     var cards, heading, group = null;
     if (groupId) group = (conf.cards || []).filter(function (c) { return c.id === groupId; })[0];
@@ -64,28 +71,44 @@
       cards = (conf.cards || []).map(function (c) { return fromCard(c, byId); });
       heading = '<h1 class="ct-head">' + esc(conf.title || "Contents") + "</h1>";
     }
-    if (!cards.length) { root.innerHTML = heading + '<p class="load-error">No cards yet. Add them in the site manager, Front page.</p>'; return; }
-    root.innerHTML = '<div class="ct-wrap">' + heading + '<div class="ct-grid">' + cards.map(cardHTML).join("") + "</div></div>";
+    var api = { destroy: function () { document.body.classList.remove("front-contents", "no-grid"); root.innerHTML = ""; }, select: function () {} };
+    if (!cards.length) { root.innerHTML = '<div class="ct-wrap">' + heading + '<p class="load-error">No cards yet. Add them in the layout editor, Contents cards.</p></div>'; return api; }
+    var cols = group ? 0 : columns(conf, cards.length);
+    root.innerHTML = '<div class="ct-wrap">' + heading + '<div class="ct-grid' + (cols ? "" : " is-fit") + '"' + (cols ? ' style="--ct-cols:' + cols + '"' : "") + ">" +
+      cards.map(function (c, i) { return cardHTML(c, i, conf.numbers); }).join("") + "</div></div>";
 
-    if (!window.Covers) return;
+    if (opts.onPick) root.querySelector(".ct-grid").addEventListener("click", function (e) {
+      var card = e.target.closest(".ct-card"); if (!card) return;
+      e.preventDefault(); opts.onPick(+card.dataset.i);
+    });
+    api.select = function (i) {
+      [].forEach.call(root.querySelectorAll(".ct-card"), function (c) { c.classList.toggle("is-selected", +c.dataset.i === i); });
+    };
+    if (!window.Covers) return api;
     var canvases = [].slice.call(root.querySelectorAll(".ct-canvas"));
     canvases.forEach(function (c, i) {
-      var cs = S.coverStyle(site, cards[i].id);
+      var cs = S.coverStyle(site, cards[i].id, "contents");
+      S.applyCoverBox(c, cs);
       window.Covers.mount(c, window.Covers.has(c.dataset.art) ? c.dataset.art : "web", i, cs);
       if (!reduced) window.Covers.activate(c);
     });
     var rz;
-    window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { window.Covers.refresh(); }, 80); });
-    window.addEventListener("site-theme", function () { window.Covers.refresh(); });
+    function onResize() { clearTimeout(rz); rz = setTimeout(function () { window.Covers.refresh(); }, 80); }
+    function onTheme() { window.Covers.refresh(); }
+    window.addEventListener("resize", onResize);
+    window.addEventListener("site-theme", onTheme);
+    api.destroy = function () {
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("site-theme", onTheme);
+      canvases.forEach(function (c) { window.Covers.unmount(c); });
+      document.body.classList.remove("front-contents", "no-grid");
+      root.innerHTML = "";
+    };
+    return api;
   }
 
-  /* which front page to show: ?front= overrides site.json "front"; a group link always uses contents */
-  function choose(site) {
-    var q = new URLSearchParams(location.search);
-    if (q.get("group")) return "contents";
-    var f = q.get("front") || site.front || "shelf";
-    return f === "contents" ? "contents" : "shelf";
-  }
+  /* kept for older callers: which front page to show */
+  function choose(site) { return S.frontStyle(site); }
 
-  window.Contents = { build: build, choose: choose };
+  window.Contents = { build: build, choose: choose, fromCard: fromCard };
 })();

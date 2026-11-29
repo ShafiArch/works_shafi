@@ -1,0 +1,17 @@
+{
+  "title": "Awards and Sketches",
+  "subtitle": "Competition awards, a teaching award and pencil sketches",
+  "category": "Recognition",
+  "blocks": [
+    {
+      "type": "image",
+      "src": "01.webp",
+      "alt": "Awards list and three pencil sketches"
+    },
+    {
+      "type": "text",
+      "heading": "Awards",
+      "body": "**Founders' Choice Award**, Lagos: Plastic City competition, organized by the VOEN Foundation. Active member of a group of three. *(Lego City)*\n\n**Winner, Tamayouz Design Challenge 2020**, individual entry, published in Round City magazine, 2020, and Coventry University's Choice Award for designing an ideal space for lockdown. *(Natural Healing)*\n\n**Promising Teacher of the Year 2022**, Tazkira and Golam Mustafa Award, Daffodil International University.\n\n**Third position, Post COVID Public Space Design**, organized by ArchTwist. Group of three.\n\n**Third position, Affordable Housing**, organized by the Institute of Architects Bangladesh (IAB). Associate architect in the design team of Syed Kushol Architects (SKA).\n\n**First position, Chash Khela**, organized by PAARA. Group of five.\n\n**First position, Perspective Illustration**, organized by the Islamic University of Technology (IUT): a rural vacation house and its perspective illustration."
+    }
+  ]
+}

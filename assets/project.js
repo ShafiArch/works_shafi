@@ -14,9 +14,12 @@
     [].forEach.call(document.querySelectorAll("[data-block]"), function (el) { el.classList.toggle("is-selected", el.dataset.block === String(selected)); });
   }
 
+  var COPIES = {};   // light copies of the images (content/web-copies.json)
+
   S.getJSON("content/site.json").then(function (site) {
     S.renderChrome(site);
-    return S.loadShelf(site).then(function (items) {
+    return Promise.all([S.loadShelf(site), S.webCopies()]).then(function (res) {
+      var items = res[0]; COPIES = res[1] || {};
       if (PREVIEW) return startPreview(site, items);
       if (q.get("e")) return showEmbed(site, items, q.get("e"));
       var id = q.get("p");
@@ -42,10 +45,16 @@
     var r = RATIOS[l.ratio];
     return r ? ' style="aspect-ratio:' + r + ";object-fit:cover;object-position:" + (FOCUS[l.focus] || FOCUS.center) + '"' : "";
   }
+  /* the light copy of a local image, if tools/images.py made one */
+  function copyOf(s, base) {
+    if (!s || S.isURL(s) || S.isURL(base)) return null;
+    return COPIES[(base + s).replace(/^\.\//, "")] || null;
+  }
   function figure(item, base, cls, l) {
-    var u = src(item.src, base);
+    var u = src(item.src, base), c = copyOf(item.src, base);
+    var size = c && c.w ? ' width="' + c.w + '" height="' + c.h + '"' : "";
     return '<figure class="' + (cls || "") + '">' +
-      '<a class="zoom" href="' + esc(u) + '" data-zoom><img src="' + esc(u) + '" alt="' + esc(item.alt || item.caption || "") + '" loading="lazy" decoding="async"' + imgStyle(l) + "></a>" +
+      '<a class="zoom" href="' + esc(u) + '"' + (c ? ' data-copy="' + esc(c.copy) + '" data-w="' + (c.w || "") + '"' : "") + ' data-zoom><img src="' + esc(c ? c.copy : u) + '" alt="' + esc(item.alt || item.caption || "") + '"' + size + ' loading="lazy" decoding="async"' + imgStyle(l) + "></a>" +
       (item.caption ? "<figcaption>" + S.inline(item.caption) + "</figcaption>" : "") + "</figure>";
   }
 
@@ -64,7 +73,7 @@
     image: function (b, base) { return figure(b, base, "blk-image" + (b.blend ? " is-blend" : ""), b.layout); },
     gallery: function (b, base) {
       var cols = Math.max(1, Math.min(4, b.columns || 2));
-      return '<div class="blk-gallery w-' + esc(b.width || "full") + (b.blend ? " is-blend" : "") + '" style="--cols:' + cols + '">' +
+      return '<div class="blk-gallery w-' + esc(b.width || "full") + (b.blend ? " is-blend" : "") + (b.joined ? " is-joined" : "") + '" style="--cols:' + cols + '">' +
         (b.items || []).map(function (it) { return figure(typeof it === "string" ? { src: it } : it, base, "", b.layout); }).join("") + "</div>" +
         (b.caption ? '<p class="blk-caption">' + S.inline(b.caption) + "</p>" : "");
     },
@@ -151,7 +160,7 @@
 
     var html =
       '<header class="p-head' + (pl.header === "center" ? " is-center" : "") + '" data-block="header">' +
-      '<a class="p-back" href="index.html"><span aria-hidden="true">&#8592;</span> ' + (site.front === "contents" ? "Contents" : "Shelf") + "</a>" +
+      '<a class="p-back" href="index.html"><span aria-hidden="true">&#8592;</span> ' + S.backLabel(site) + "</a>" +
       (kicker ? '<div class="p-kicker">' + kicker + "</div>" : "") +
       '<h1 class="p-title">' + esc(p.title) + "</h1>" +
       (p.subtitle ? '<p class="p-sub">' + esc(p.subtitle) + "</p>" : "") +
@@ -206,7 +215,7 @@
     document.body.classList.add("is-embed");
     main.innerHTML =
       '<header class="p-head p-head-embed">' +
-      '<a class="p-back" href="index.html"><span aria-hidden="true">&#8592;</span> ' + (site.front === "contents" ? "Contents" : "Shelf") + "</a>" +
+      '<a class="p-back" href="index.html"><span aria-hidden="true">&#8592;</span> ' + S.backLabel(site) + "</a>" +
       '<h1 class="p-title p-title-sm">' + esc(it.title) + "</h1>" +
       '<a class="p-out" href="' + esc(it.url) + '" target="_blank" rel="noopener">Open in a new tab <span aria-hidden="true">&#8599;</span></a></header>' +
       '<iframe class="embed-full" src="' + esc(it.url) + '" title="' + esc(it.title) + '"></iframe>';
@@ -229,10 +238,12 @@
     document.body.appendChild(box);
     var img = box.querySelector("img"), scroller = box.querySelector(".lb-scroll"), at = 0, last = null;
 
+    /* the light copy first (it fills the screen), the original on the second click */
     function show(i) {
       at = (i + links.length) % links.length;
       box.classList.remove("is-full");
-      img.src = links[at].href;
+      img.style.width = "";
+      img.src = links[at].getAttribute("data-copy") || links[at].href;
       img.alt = links[at].querySelector("img").alt;
     }
     function open(i) { last = document.activeElement; show(i); box.hidden = false; document.body.classList.add("lb-open"); box.querySelector(".lb-close").focus(); }
@@ -247,6 +258,10 @@
       var full = !box.classList.contains("is-full");
       var r = img.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
       box.classList.toggle("is-full", full);
+      // the copy stretches to the original's size at once, so nothing jumps when the original arrives
+      var w = links[at].getAttribute("data-w");
+      img.style.width = full && w ? w + "px" : "";
+      if (full && img.getAttribute("src") !== links[at].href) img.src = links[at].href;
       if (full) requestAnimationFrame(function () {
         scroller.scrollLeft = fx * scroller.scrollWidth - scroller.clientWidth / 2;
         scroller.scrollTop = fy * scroller.scrollHeight - scroller.clientHeight / 2;

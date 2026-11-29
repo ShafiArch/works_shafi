@@ -8,10 +8,17 @@ Image helper for the portfolio.
   Make a book cover (portrait crop) for the front-page shelf:
     python tools/images.py cover projects/my-project/01.webp  [--focus 0.5 0.5] [--zoom 1.0] [--ratio 0.74]
 
+  Make the light copies the project pages show (the full file opens on a click):
+    python tools/images.py copies  [--check]
+    Every image in projects/<folder>/ gets projects/<folder>/w/<name>.webp, 2000 px
+    wide at most, listed in content/web-copies.json. The site upkeep workflow runs
+    this after every push, so an image uploaded by hand gets its copy a minute later.
+
 Needs:  pip install pillow psd-tools
 (psd-tools is only used for .psd files; Pillow alone handles the rest.)
 """
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -79,6 +86,67 @@ def cmd_cover(a):
     print(f"cover -> {dest}  ({crop.width}x{crop.height}, {dest.stat().st_size // 1024} KB)")
 
 
+ROOT = Path(__file__).resolve().parent.parent
+COPY_W = 2000          # widest side of a light copy, px
+COPY_Q = 80
+COPY_EXTS = {".webp", ".jpg", ".jpeg", ".png"}   # gifs keep their animation, so they get no copy
+
+
+def cmd_copies(a):
+    """Light copies for the project pages, and content/web-copies.json listing them.
+    A copy is remade when its original changes size; copies of deleted originals go."""
+    Image.MAX_IMAGE_PIXELS = None
+    man_path = ROOT / "content" / "web-copies.json"
+    try:
+        old = json.loads(man_path.read_text(encoding="utf-8")).get("files", {})
+    except (OSError, ValueError):
+        old = {}
+    files, todo, gone = {}, [], []
+    for folder in sorted((ROOT / "projects").iterdir()):
+        if not folder.is_dir() or folder.name.startswith("_"):
+            continue
+        for f in sorted(folder.iterdir()):
+            if not f.is_file() or f.suffix.lower() not in COPY_EXTS or f.name == "cover.webp":
+                continue
+            rel = f.relative_to(ROOT).as_posix()
+            copy = folder / "w" / (f.stem + ".webp")
+            size = f.stat().st_size
+            prev = old.get(rel)
+            if not copy.exists() or not prev or prev.get("bytes") != size:
+                todo.append((f, copy, rel, size))
+            else:
+                files[rel] = prev
+        wdir = folder / "w"
+        if wdir.is_dir():
+            stems = {f.stem for f in folder.iterdir() if f.is_file() and f.suffix.lower() in COPY_EXTS}
+            gone += [c for c in wdir.iterdir() if c.is_file() and c.stem not in stems]
+    if a.check:
+        for f, copy, rel, size in todo:
+            print("needs a copy:", rel)
+        for c in gone:
+            print("orphan copy:", c.relative_to(ROOT).as_posix())
+        return 1 if todo or gone else 0
+    for f, copy, rel, size in todo:
+        im = to_rgb(open_any(f))
+        W, H = im.size
+        if W > COPY_W:
+            im = im.resize((COPY_W, round(H * COPY_W / W)), Image.LANCZOS)
+        copy.parent.mkdir(exist_ok=True)
+        im.save(copy, "WEBP", quality=COPY_Q, method=6)
+        files[rel] = {"bytes": size, "copy": copy.relative_to(ROOT).as_posix(), "w": W, "h": H}
+        print(f"{rel}  ->  {copy.relative_to(ROOT).as_posix()}  ({im.width}x{im.height}, {copy.stat().st_size // 1024} KB)")
+    for c in gone:
+        c.unlink()
+        print("removed orphan copy", c.relative_to(ROOT).as_posix())
+    note = "Written by tools/images.py copies. Each project image, its size, and its light copy (what the page shows; a click opens the original)."
+    rows = [json.dumps(k) + ": " + json.dumps(v) for k, v in sorted(files.items())]
+    text = '{\n  "note": ' + json.dumps(note) + ',\n  "files": {\n    ' + ",\n    ".join(rows) + "\n  }\n}\n"
+    if not man_path.exists() or man_path.read_text(encoding="utf-8") != text:
+        man_path.write_text(text, encoding="utf-8")
+        print("wrote content/web-copies.json")
+    return 0
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -100,8 +168,12 @@ def main():
     c.add_argument("--width", type=int, default=900)
     c.set_defaults(fn=cmd_cover)
 
+    k = sub.add_parser("copies", help="light copies of project images for the pages")
+    k.add_argument("--check", action="store_true", help="only report what is missing")
+    k.set_defaults(fn=cmd_copies)
+
     a = p.parse_args()
-    a.fn(a)
+    return a.fn(a)
 
 
 if __name__ == "__main__":

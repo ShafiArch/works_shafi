@@ -1,10 +1,10 @@
 # Works_Shafi: project handoff
 
-A complete briefing for continuing this project in a fresh session (another Claude account, or any collaborator). Current as of 4 November 2026. Read this first, then `GUIDE.md` for the user-facing instructions.
+A complete briefing for continuing this project in a fresh session (another Claude account, or any collaborator). Current as of 29 November 2026. Read this first, then `GUIDE.md` for the user-facing instructions.
 
 ## 1. What this is
 
-- **Owner:** Shafiul Islam (goes by Shafi; GitHub `ShafiArch`), architectural and computational designer. Advanced Grasshopper user.
+- **Owner:** Shafiul Islam (goes by Shafi; GitHub `ShafiArch`), architectural and computational designer. Advanced Grasshopper user. MS Design Technology, University of Washington.
 - **Repository:** https://github.com/ShafiArch/works_shafi (public, branch `main`). Formerly named `Portfolio_Architecture`; renamed by the owner on 4 Nov 2026. Old links to `/Portfolio_Architecture/` no longer work.
 - **Live site:** https://shafiarch.github.io/works_shafi/ (GitHub Pages, deployed from the root of `main`).
 - **Tools (not linked from the site):**
@@ -12,8 +12,8 @@ A complete briefing for continuing this project in a fresh session (another Clau
   - Layout editor: https://shafiarch.github.io/works_shafi/layout.html
   - Cover animation editor: https://shafiarch.github.io/works_shafi/covers.html
   - Book effect editor: https://shafiarch.github.io/works_shafi/book.html
-- **Sister project:** https://github.com/ShafiArch/Grasshopper, live at https://shafiarch.github.io/Grasshopper/ (a library of 38 .gh definitions with animated line-drawing cards; it has its own `HANDOFF.md`). Its top bar "Portfolio" link points to `https://shafiarch.github.io/works_shafi/`. This site's visual language (Archivo, trace paper, ink lines, one orange live element) comes from it.
-- **Purpose:** a personal architecture portfolio. The front page is a bookshelf carousel: every work is a book spine; the active book turns to show a cover with a small animated line drawing. Each project has its own page built from content blocks.
+- **Sister sites** (each its own repository, linked from this one): the Grasshopper collection (`Grasshopper`, https://shafiarch.github.io/Grasshopper/, its own `HANDOFF.md`), the portfolio flipbook (`works_flipbook`, the same spreads as a book), Fabrication Works (`works_fabrications`), Kybele (`Kybele`), Simulation Workflows (`simulation_workflows`), the Target2Plan project site (`works_Target2Plan`) and Transport Visualization (`works_transport_visualization`). This site's visual language (Archivo, trace paper, ink lines, one orange live element) comes from the Grasshopper site.
+- **Purpose:** a personal architecture portfolio. The front page takes one of **three styles**: a bookshelf carousel (every work a book, the open one shows a cover with a small animated line drawing), contents cards, or a timeline. Each project has its own page built from content blocks.
 
 No build step, no framework, no package manager. Plain HTML, CSS and JavaScript.
 
@@ -23,47 +23,51 @@ Paste something like this into the new chat:
 
 > Read HANDOFF.md and GUIDE.md in https://github.com/ShafiArch/works_shafi, then help me with: ...
 
-**Publishing by the owner.** The tools publish straight to GitHub with a fine-grained token stored in the owner's browser (section 7), so the owner no longer uploads zips. Claude sessions still push with git as below.
+**Publishing by the owner: zip, never tokens.** The owner does not want GitHub tokens in his tools. Every tool keeps work as a draft in the browser and gives a zip of only the changed files; he uploads it on GitHub (Add file, Upload files, drag the unzipped folders, Commit changes) and presses *I have uploaded it*, which checks GitHub and clears the draft (section 7). Claude sessions push with git as below.
 
-**Access.** For a Claude session to push, the Claude GitHub App must be installed on the ShafiArch account with access to `works_shafi` (https://github.com/apps/claude/installations/select_target) and GitHub must be connected in claude.ai settings. Without it, Claude can read the public repo but pushes fail with 403; the fallback is to hand the owner a zip of changed files to upload (Add file, Upload files, commit). Repository settings (rename, Pages settings, About box) cannot be changed from a Claude session even with push access; the owner does those on GitHub.
+**Access.** For a Claude session to push, the Claude GitHub App must be installed on the ShafiArch account with access to `works_shafi` and GitHub connected in claude.ai settings. Without it, the fallback is a zip of changed files for the owner to upload. Repository settings (rename, Pages settings, About box) cannot be changed from a Claude session; the owner does those on GitHub.
 
-**Commits** are authored and committed as `Shafiul Islam <145989139+ShafiArch@users.noreply.github.com>`, with no AI co-author, session or "generated with" lines, and pushed straight to `main` (the owner asked for direct deploys after the first pull request). In November 2026 the history of works_shafi, works_flipbook, works_fabrications and Grasshopper was rewritten so his account is the only contributor; file contents were unchanged.
+**Commits** are authored and committed as `Shafiul Islam <145989139+ShafiArch@users.noreply.github.com>`, with no AI co-author, session or "generated with" lines, and pushed straight to `main`. The owner wants his account to be the only contributor. The upkeep workflow's commits use the same name.
 
-**Deploying.** Every push to `main` runs GitHub's "pages build and deployment" workflow (about 40 seconds). It has twice hung on the deploy step or sat queued for 10+ minutes. Fix: cancel the run, then push an empty commit (`git commit --allow-empty -m "Trigger Pages deploy"`). Check with `gh api repos/ShafiArch/works_shafi/actions/runs --jq '.workflow_runs[0] | "\(.head_sha[0:7]) \(.status) \(.conclusion)"'`.
+**Deploying.** Every push to `main` runs GitHub's "pages build and deployment" (about 40 seconds) and the **Site upkeep** workflow (light copies of new images, then the health check). If a Pages run hangs, cancel it and push an empty commit (`git commit --allow-empty -m "Trigger Pages deploy"`).
 
-**Cache rule (important).** All pages load scripts and styles with `?v=N` (currently `v=17`) in `index.html`, `project.html`, `manage.html`, `layout.html`, `covers.html` and `book.html`. Whenever any `.js` or `.css` changes, raise N in all six (and the number quoted in the Publish section of `GUIDE.md`). JSON content is fetched with `no-cache` and needs nothing.
+**Cache rule (important).** All pages load scripts and styles with `?v=N` (currently `v=22`) in `index.html`, `project.html`, `manage.html`, `layout.html`, `covers.html` and `book.html`. Whenever any `.js` or `.css` changes, raise N in all six (and the number quoted in the Publish section of `GUIDE.md`). JSON content is fetched with `no-cache` and needs nothing.
 
-**Testing locally.** `python3 -m http.server 8765` in the repo root (pages fetch JSON, so `file://` does not work). Previous sessions tested with Playwright (pre-installed in the Claude cloud workspace): screenshot the shelf, click through books, open the work list, check `document.documentElement.scrollWidth` equals the viewport width at 390 px (no sideways overflow), and drive the two tools end to end, including applying a downloaded zip to a copy of the repo. Google Fonts are blocked in that sandbox, so screenshots show fallback fonts.
+**Testing locally.** `python3 -m http.server 8765` in the repo root (pages fetch JSON, so `file://` does not work). On a local server the tools read the local files instead of GitHub, so a downloaded zip can be applied to a copy of the repo and *I have uploaded it* checked against it. Previous sessions tested with Playwright: screenshot all three front styles at 1440 and 390 px (check `document.documentElement.scrollWidth` equals the viewport width), click through books, cards and timeline items, open project pages (scroll first, images are lazy), and drive each tool end to end. Google Fonts are blocked in the Claude sandbox, so screenshots show fallback fonts.
 
 ## 3. File map
 
 | Path | Role |
 |---|---|
-| `index.html` | Front page shell: header, shelf, work list, footer. |
+| `index.html` | Front page shell: header, the three front style sections (`[data-shelf]`, `[data-contents]`, `[data-timeline]`), work list, footer. |
 | `project.html` | Project page shell. `?p=<folder>` a project; `?e=<id>` a website entry shown inside the site; `?p=..&preview=1` preview mode for the layout editor. |
-| `manage.html` + `assets/manage.js`, `assets/manage.css` | Site manager (section 7). |
-| `layout.html` + `assets/layout.js`, `assets/layout.css` | Layout editor (section 7). Uses `manage.css` for shared controls. |
-| `covers.html` + `assets/covers-editor.js`, `assets/covers-editor.css` | Cover animation editor (section 7). Uses `manage.css` and `layout.css`. |
-| `book.html` + `assets/book-editor.js` | Book effect editor (section 7). Styles from `manage.css`, `layout.css`, `covers-editor.css`. |
-| `assets/core.js` | `window.Site`: JSON loading, entry resolution (`loadSite` returns `{works, books}`), markdown-lite (`md`, `inline`), header and footer, header theme switch, typographic cover, `coverStyle(site, id)` and `applyCoverBox(canvas, style)` for the cover animation settings, `BOOK` (book effect ranges and defaults), `bookValues(b)` and `applyBook(el, b)`. |
-| `assets/shelf.js` | The bookshelf carousel, drawn covers, and the collapsible Work list. |
-| `assets/covers.js` | `window.Covers`: canvas line-drawing engine and the cover drawings (`ART`). |
-| `assets/project.js` | Project page: header, facts, 12 column block grid, block renderers, lightbox, preview mode. |
-| `assets/site.css` | All layout and motion; reads theme tokens only, never sets colours. |
-| `assets/github.js` | `window.GH`: token connect dialog, `read(path)` (GitHub when connected, else the site), atomic multi-file `commit`, the publish dialog with conflicts and deletions, the top bar status button. |
-| `tools/health.mjs` + `.github/workflows/health.yml` | Site health check (section 7). |
-| `assets/zip.js` | `window.Zip.make(entries)`: minimal stored zip writer used by both tools. |
+| `assets/front.js` | Loads `site.json`, picks the front style (`Site.frontStyle`), builds it, the Work list, and the preview protocol for the tools (section 5). |
+| `assets/shelf.js` | `window.Shelf.build(root, site, books, opts)`: the bookshelf carousel; returns `{ relayout, select, destroy }`. |
+| `assets/contents.js` | `window.Contents.build(root, site, works, groupId, opts)`: the contents cards and `?group=` pages. |
+| `assets/timeline.js` | `window.Timeline.build(root, site, works, opts)` and `Timeline.resolve(site, works)`: the timeline. |
+| `assets/core.js` | `window.Site`: JSON loading (tools read through `Repo`), entry resolution (`loadSite` returns `{works, books}`), markdown-lite, header and footer, theme switch, typographic cover, `FRONTS`, `FRONT_NAMES`, `frontStyle(site)`, `liveFront(site)`, `coverStyle(site, id, place)`, `applyCoverBox`, `BOOK`, `bookValues`, `applyBook`, `webCopies()`, `backLabel(site)`. |
+| `assets/covers.js` | `window.Covers`: the canvas line drawing engine, the drawings (`ART`) and their names for the tools (`LABELS`). |
+| `assets/project.js` | Project page: header, facts, 12 column block grid, block renderers (gallery `joined` spreads), light copies, lightbox, preview mode. |
+| `assets/site.css` | All layout and motion of the site; reads theme tokens only, never sets colours. |
+| `manage.html` + `assets/manage.js`, `assets/manage.css` | Site manager (section 7). `manage.css` also holds the shared tool controls and the zip dialog styles (`.rp-*`). |
+| `layout.html` + `assets/layout.js`, `assets/layout.css` | Layout editor (section 7). |
+| `covers.html` + `assets/covers-editor.js`, `assets/covers-editor.css` | Cover animation editor (section 7). |
+| `book.html` + `assets/book-editor.js` | Book effect editor (section 7). |
+| `assets/repo.js` | `window.Repo`: token free reads of the repository, three-way merge, the save dialog (zip, upload steps, upload check). |
+| `assets/zip.js` | `window.Zip.make(entries)`: minimal stored zip writer. |
 | `themes/themes.js` | `window.SITE_THEMES`: default theme, theme list, `set()` to switch live. |
 | `themes/trace.css`, `night.css`, `clay.css` | Theme tokens. |
-| `content/site.json` | Site content: name, nav, works, carousel, settings. |
-| `projects/<folder>/project.json` | One project; its images sit beside it (`01.webp` ...), plus `cover.webp` (a photo crop, kept as a fallback cover). |
+| `content/site.json` | Site content: name, nav, works, carousel, contents cards, timeline, covers, book, settings. |
+| `content/web-copies.json` | Written by `tools/images.py copies`: every project image, its size, and its light copy. |
+| `projects/<folder>/project.json` | One project; its pages beside it (`01.webp` ...), light copies in `w/`, and for the older projects a `cover.webp` crop kept as a fallback cover. |
 | `projects/_template/project.json` | Example using every block type; not on the site. |
-| `tools/images.py` | Python: `web` exports PSD/TIF/PNG/JPG to WebP; `cover` makes a portrait cover crop. |
+| `tools/images.py` | Python: `web` exports PSD/TIF/PNG/JPG to WebP; `cover` makes a portrait cover crop; `copies` makes the light copies and the manifest. |
+| `tools/health.mjs` + `.github/workflows/health.yml` | Site upkeep: light copies, then the health check (section 7). |
 | `_archive/` | Original portfolio cover page and three blank filler pages, kept out of the site. |
 | `GUIDE.md` | The owner's manual. Keep it in step with any change. |
 | `.nojekyll` | Keep it. |
 
-Projects on the site: `lego-city`, `space-under-flyover`, `natural-healing`, `sundar-bari`, `ida-interior` (pages are A3 landscape boards, 4961 x 3508 WebP), plus one website entry, `grasshopper-collection`.
+**Projects on the site** (A3 landscape pages, 4961 x 3508 WebP, numbered `01.webp` on): `target2plan` (gifs), `lego-city` (9 pages), `handloom-dwelling` (7), `space-under-flyover` (4), `metal-roofing` (5), `architects-center` (2), `workshop-sessions` (3), `natural-healing`, `sundar-bari`, `ida-interior` (1 each), `sentience` (3), `parametric-screening` (1), `shakharia-residence` (4), `mazharul-residence` (4), `golf-hotel` (2), `hasan-residence`, `ari-office`, `gulshan-restaurant`, `awards` (1 each). Website entries: `kybele`, `fabrication-works`, `simulation-workflows`, `grasshopper-collection`, `transport-visualization`. The pages came from the double page spreads of the portfolio book (also in `works_flipbook`), cut into single pages; a spread shows again as a joined gallery.
 
 ## 4. Data model
 
@@ -72,46 +76,55 @@ Projects on the site: `lego-city`, `space-under-flyover`, `natural-healing`, `su
 ```jsonc
 {
   "name": "Shafiul Islam",
-  "repo": "ShafiArch/works_shafi",
+  "repo": "ShafiArch/works_shafi",       // where the tools read from and the zip is uploaded
   "tagline": "...",
   "shelfTitle": "Selected Work",        // not shown; screen readers only
-  "front": "contents",                  // home page layout: "shelf" (bookshelf) or "contents" (cards); ?front= previews the other
-  "autoplaySeconds": 3.5,               // 0 = no autoplay
-  "showIndex": true,                    // the Work list button
-  "nav": [{ "label": "Work", "href": "index.html#index" }, { "label": "GitHub", "href": "https://..." }],
-  "contents": { "title": "Contents", "cards": [
+  "front": "contents",                  // "shelf" | "contents" | "timeline"; ?front= previews another
+  "autoplaySeconds": 3.5,               // the shelf; 0 = no autoplay
+  "showIndex": true,                    // the Work list button under every front style
+  "nav": [{ "label": "Work", "href": "index.html#index" }, ...],
+  "works": [ ...entries, in work list order... ],
+  "carousel": [ ...entry ids, the books on the shelf, in shelf order... ],
+  "contents": { "title": "Contents", "columns": "auto", "numbers": "alternate", "grid": true, "cards": [
     { "id": "undergraduate", "title": "Undergraduate", "art": "lego", "lines": ["...", "..."], "works": ["lego-city", "..."], "url": "" }
   ] },                                  // one work opens it; several open index.html?group=<id>; url wins; nothing and no lines = In preparation
-  "works": [ ...entries, in work list order... ],
-  "carousel": [ ...entry ids, in shelf order... ],
+  "timeline": {
+    "title": "Timeline", "subtitle": "Selected works, by year", "order": "oldest", "perRow": "auto", "otherLabel": "Other works",
+    "phases": [{ "label": "MS Design Technology, University of Washington", "from": 2024, "to": 2026 }],
+    "items": [{ "id": "lego-city", "work": "lego-city", "year": 2021, "size": "l", "draft": true }]
+  },
   "about": "footer text, markdown-lite",
   "footer": "Shafiul Islam",
   "covers": {                           // cover animation editor; all optional
-    "default": { "size": 1, "x": 0, "y": 0, "speed": 1, "ink": { "weight": 1, "opacity": 1 }, "accent": { "weight": 1, "opacity": 1 } },
-    "books": { "<entry id>": { ...same keys, override the default... } }
+    "default": { ... }, "books": { "<work id>": { ... } },          // bookshelf
+    "contents": { "default": { ... }, "items": { "<card id>": { ... } } },
+    "timeline": { "default": { ... }, "items": { "<item id>": { ... } } }
   },
-  "book": { "angle": 64, "depth": 95, "edge": 100, "curve": 0, "crease": 100, "shadow": 100, "lift": 8, "radius": 0, "spine": 100, "cover": 74, "gap": 4, "speed": 0.9 }   // book effect editor; these are the defaults, and only changed keys are saved
+  "book": { "angle": 64, ... }          // book effect editor; only changed keys are saved
 }
 ```
 
-- An entry left out of `carousel` shows in the work list only. `"hidden": true` hides it everywhere. Without `carousel`, every entry is a book. Older files used `shelf` instead of `works`; still accepted.
-- **Entry types and ids:** `{ "project": "lego-city" }` (id = folder); `{ "project": "https://.../folder/" }` (a project.json published elsewhere; id = the address); `{ "id", "type": "website" | "repository", "title", "subtitle", "category", "year", "url", "open": "tab" | "embed", "shelf": {...} }`. Fields on a project entry override the project.json (the site manager moves them into the project.json on save).
+- **Works and placement.** An entry left out of `carousel` is not a book. `"hidden": true` hides it everywhere. Without `carousel`, every entry is a book. Older files used `shelf` instead of `works`; still accepted.
+- **Entry types and ids:** `{ "project": "lego-city" }` (id = folder); `{ "project": "https://.../folder/" }` (a project.json published elsewhere; id = the address); `{ "id", "type": "website" | "repository", "title", "subtitle", "category", "year", "url", "open": "tab" | "embed", "shelf": {...} }`. Fields on a project entry override the project.json.
 - **Previous/next** on project pages follow `works` order.
-- **covers:** `size` scales the drawing box (0.4 to 2), `x` and `y` move it in percent of the cover width (x -45 to 45, y -60 to 20; the cover clips overflow), `speed` 0 to 4 (0 = still), per ink `weight` 0.2 to 4 and `opacity` 0 to 1. Size and offset are CSS variables on the canvas (`--art-size`, `--art-x`, `--art-y`); speed and inks go to `Covers.mount(canvas, art, i, style)` / `Covers.setStyle`. Time is accumulated per drawing, so a speed change never jumps.
-- **book:** ranges in `Site.BOOK`. `applyBook(.shelf, book)` sets CSS variables on the shelf: `--open-angle`, `--persp-k` (30 minus 27.2 times depth/100, times the book height), `--edge`, `--curve`, `--crease`, `--shadow` (opacities), `--lift`, `--radius` (px), `--spine-k`, `--cover-ratio`, `--gap-k`, `--dur`. `.shelf` redefines `--spine-w`, `--cover-w` and `--shelf-gap` so those overrides take effect (custom properties resolve where they are defined). The phone spine ratio still applies, multiplied by `--spine-k`.
+- **contents:** `columns` "auto" or 3 to 8 (auto: up to eight in one row, or two even rows; five or fewer sit at the right at their natural width); `numbers` "alternate" | "top" | "bottom"; `grid` false hides the drafting grid.
+- **timeline items:** `work` links an item to a work (title, year, drawing and link come from it unless the item says otherwise); without `work` it is a milestone (optional `url`). `year` overrides the work's year; `size` s | m | l (circle 66, 86, 110 px on a wide screen); `drop` auto | short | medium | long (the dashed line; auto staggers); `lines` up to three (default: the work's category and description); `art` a drawing; `hidden`. `"draft": true` on an item or phase only marks a year as a guess still to confirm: the layout editor flags it, the health check notes it (warns if the timeline is live). Items sort by year (`order`), then by their order in the list; items without a year go last under `otherLabel`.
+- **covers:** `size` scales the drawing box (0.4 to 2), `x` and `y` move it in percent of the box width (x -45 to 45, y -60 to 20), `speed` 0 to 4 (0 = still), per ink `weight` 0.2 to 4 and `opacity` 0 to 1. Each front style has its own default and items. Size and offset are CSS variables on the canvas (`--art-size`, `--art-x`, `--art-y`; cards and circles use container units); speed and inks go to `Covers.mount(canvas, art, i, style)` / `Covers.setStyle`.
+- **book:** ranges in `Site.BOOK`. `applyBook(.shelf, book)` sets CSS variables on the shelf: `--open-angle`, `--persp-k`, `--edge`, `--curve`, `--crease`, `--shadow`, `--lift`, `--radius`, `--spine-k`, `--cover-ratio`, `--gap-k`, `--dur`.
 
 ### projects/<folder>/project.json
 
 ```jsonc
 {
   "title": "...", "subtitle": "...", "year": "2021", "category": "Competition",
+  "actions": [{ "label": "Open the web app", "url": "https://..." }],     // buttons under the title, the first filled
   "shelf": { "art": "lego", "cover": "cover.webp", "tone": "light", "spine": "", "coverText": "", "coverNote": "", "spineColor": "", "spineInk": "" },
   "meta": [["Site", "Makoko, Lagos"], ["Team", "..."]],
   "intro": "Paragraphs separated by a blank line. **bold**, *italic*, [label](https://...)",
   "layout": { "header": "left|center", "facts": "side|below", "intro": "xsmall|small|normal|large|xlarge", "introAlign": "left|center|right|justify" },
   "blocks": [
-    { "type": "image", "src": "01.webp", "caption": "", "alt": "", "layout": { ... } },
-    { "type": "gallery", "columns": 2, "items": [{ "src": "", "caption": "" }], "caption": "" },
+    { "type": "image", "src": "01.webp", "caption": "", "alt": "", "blend": false, "layout": { ... } },
+    { "type": "gallery", "columns": 2, "joined": true, "items": [{ "src": "02.webp", "alt": "" }, { "src": "03.webp", "alt": "" }], "caption": "" },
     { "type": "text", "heading": "", "body": "" },
     { "type": "quote", "text": "", "by": "" },
     { "type": "video", "src": "x.mp4" | "youtube": "id" | "vimeo": "id", "poster": "", "autoplay": false, "caption": "" },
@@ -123,64 +136,72 @@ Projects on the site: `lego-city`, `space-under-flyover`, `natural-healing`, `su
 ```
 
 - **Shelf fields:** `art` (drawn cover, takes priority) > `cover` (image) > typographic cover. `tone`: `light | mid | dark | accent | auto`. `coverNote` defaults to `subtitle` on drawn covers.
-- **Block `layout`** (all optional, fixed values only): `width` `full|wide|twothirds|half|third` (12/10/8/6/4 of 12 columns); `beside` true to sit next to the previous block when the spans fit in 12, otherwise it starts a new row; `align` `start|center|end` (the first block of a row positions the row); `valign` `start|center|end`; `space` `none|small|normal|large`; images and galleries: `ratio` `original|16/9|3/2|4/3|1/1|3/4` and `focus` `center|top|bottom|left|right`; text blocks: `text` `side|stacked`, `size` `xsmall|small|normal|large|xlarge`, `textAlign` `left|center|right|justify`. Any block may have `"hidden": true`. Legacy `width: "wide" | "text"` on media blocks maps to wide / twothirds.
+- **Block `layout`** (all optional, fixed values only): `width` `full|wide|twothirds|half|third` (12/10/8/6/4 of 12 columns); `beside` true to sit next to the previous block when the spans fit in 12; `align` `start|center|end`; `valign` `start|center|end`; `space` `none|small|normal|large`; images and galleries: `ratio` and `focus`; text blocks: `text` `side|stacked`, `size`, `textAlign`. Any block may have `"hidden": true`.
+- **Spreads:** the portfolio pages are single pages; a spread is a gallery of two with `"joined": true` (no gap on wide screens, stacked on phones). A single page in a multi page project is an image at `width: half, align: center`; a one page project shows its page at full width.
+- **Light copies:** `tools/images.py copies` writes `projects/<folder>/w/<name>.webp` (2000 px wide at most) for every page and lists them in `content/web-copies.json`. `project.js` shows the copy, with the original's width and height (no layout shift); the lightbox opens the copy, and its second click loads the original (stretched copy first, so nothing jumps). Gifs and `cover.webp` get no copy. An image without a copy simply shows the original.
 
 ## 5. How the front end works
 
-- **Shelf (shelf.js + site.css).** Each book is an `<a class="book">` with a 3D `.book-3d` holding a spine face and a cover face (cover rotated 90 degrees on the spine's right edge). The active book rotates by `--open-angle` (64) about that hinge; JS computes the open width (`s*cos + c*sin`) and a shift, and translates the track so the active book is centred. Book size: `--book-h`, `--spine-ratio` (0.155), `--cover-ratio` (0.74). Spine titles shrink to fit. Autoplay with a progress line; pauses on hover; arrows, swipe, keyboard. The Work list is a collapsed button under the controls ("Work list 06"); `index.html#index` or the Work nav link opens it.
-- **Contents front page (contents.js + site.css `.ct-*`).** Chosen by `site.front`; `shelf.js` asks `Contents.choose(site)` after loading and hands over (a `?group=` address always uses it). Seven columns on wide screens, four under 1180 px, two under 760 px. Each card: `.ct-block` (light grey, `--card-block` if a theme sets it, else 9% ink over the background), the number (top right on odd cards, bottom right on even), a `.ct-canvas` drawing in the page ink (all cards animate unless reduced motion), a bold right aligned title and italic lines. The page gets a 56 px drafting grid (`body.front-contents`). Cover animation settings by card id apply through `site.covers.books`.
-- **Drawn covers (covers.js).** A small canvas engine copied in spirit from the Grasshopper `previews.js`: 3D points projected with an orbiting camera, ink lines plus items marked `c: "accent"` drawn in `--cover-accent`. Each drawing is sampled once (24 frames) to find its extent, then scaled to fit its box and anchored bottom left so motion never drifts. Only the open book animates. Drawings: `lego, flyover, healing, homestead, interior, graph` (made for the existing works) `web, repo, tower, plan` (general) and the thick wall axonometrics `target2plan, kybele, fabrication, simulation` (faces with `layer` draw first; `nrm` gives the shading). Add new ones to `ART` and to `ART_LABELS` in `manage.js`. Size knobs in site.css: `--cover-art-w` (0.46 of cover width) and `--cover-art-scale` (1).
-- **Cover layout:** bold title top left (Archivo 700, `--cover-w * 0.13`); drawing box bottom left; footer row with the description (three lines max, small) bottom left and the orange `Category · Year` tag bottom right. No author name on drawn covers.
-- **Project page (project.js).** Blocks are grouped into rows on a 12 column CSS grid inside `.p-blocks`, a size container. Responsive rules live only in site.css: under 1000 px container width, Third becomes Half and wider spans become Full; under 620 px everything is full width and stacked; a text block shows its heading beside the body only when its cell is over 640 px; justified text falls back to left in cells under 420 px and for the intro under 480 px. Clicking an image opens a lightbox; a second click shows full resolution.
-- **Themes.** `themes/themes.js` writes the active theme's stylesheet before paint (default `trace`; the visitor's choice is kept in `localStorage` `site-theme`; `?theme=night` forces one). The header switch (Trace / Night / Clay) calls `SITE_THEMES.set()`, which swaps the stylesheet and fires a `site-theme` event (the shelf re-measures and covers re-read colours). Tokens: `--bg --ink --ink-2 --rule --accent`, fonts (`--font-body --font-display --title-font --font-spine` and their weight/stretch/case), `--tone-{light,mid,dark,accent}-{bg,ink}`, `--cover-bg --cover-ink --cover-accent`, `--floor-shadow`, `--spine-shade`. Trace follows the visitor's dark mode (graphite).
+- **Choosing the style (front.js).** `Site.frontStyle(site)`: `?group=` means contents; else `?front=` in the address; else `site.front`; else shelf. front.js hides the other two sections, builds the chosen one, and the Work list (if `showIndex`). Each module returns `destroy()` so the page can redraw.
+- **Preview protocol (tools).** `index.html?front=<style>&preview=1` in a frame: the tool posts `{ type: "works-front", site, front, select }` to redraw with its draft (debounced), `{ type: "works-front-select", index }` to mark an item, `{ type: "works-book", book }` to apply the book effect live; the page posts `works-front-ready` (and `works-book-ready`) once drawn and `works-front-pick` `{ front, index }` when an item is clicked (cards: card index; timeline: index in `timeline.items`; shelf: book index). Links do nothing in preview; the shelf does not autoplay there.
+- **Shelf (shelf.js + site.css).** Each book is an `<a class="book">` with a 3D `.book-3d` holding a spine face and a cover face. The active book rotates by `--open-angle` about the hinge; JS computes the open width and translates the track so the active book is centred. Autoplay with a progress line; pauses on hover; arrows, swipe, keyboard.
+- **Contents (contents.js + site.css `.ct-*`).** Cards per row from `contents.columns` (`--ct-cols`); four under 1180 px, two under 760 px. Each card: `.ct-block` (light grey, `--card-block` if a theme sets it), the number, a `.ct-canvas` drawing in the page ink, a bold right aligned title and italic lines. The page gets a 56 px drafting grid unless `grid` is false.
+- **Timeline (timeline.js + site.css `.tl-*`).** After the owner's "project steps" infographic reference: rows of items, about 196 px per item (150 on phones, at least two per row, at most `perRow`). Each row: the years as headers underlined in the accent (`.tl-year`, spanning their items), a grey bar broken into segments (`.tl-bar`, a phase label when a phase covers those years), and the items: a dashed accent stem (`--drop`, staggered), an accent circle (`.tl-dot`, `--size`) holding the work's drawing in the page background colour (`--cover-center: 1` centres it), a big two digit number, a bold title (two lines) and grey lines. Only drawings on screen animate (IntersectionObserver). Night's accent is white, so its circles are white with black drawings.
+- **Drawn covers (covers.js).** 3D points projected with an orbiting camera, ink lines plus items marked `c: "accent"`. Each drawing is sampled once to find its extent, then scaled to fit its box (bottom left, or centred with `--cover-center`). Drawings: `lego, flyover, healing, homestead, interior, graph`, general `web, repo, tower, plan`, thick wall axonometrics `target2plan, kybele, fabrication, simulation, courtyard` (faces with `layer` draw first; `nrm` gives the shading), and for the November 2026 projects `handloom, roofing, gallery, loft, sentience, residence, renovation, hotel, office, restaurant, transport, award`. Add new ones to `ART` and to `LABELS`.
+- **Cover layout:** bold title top left; drawing box bottom left; footer row with the description (three lines max) and the orange `Category · Year` tag.
+- **Project page (project.js).** Blocks are grouped into rows on a 12 column grid inside `.p-blocks`, a size container. Responsive rules live only in site.css: under 1000 px Third becomes Half and wider spans Full; under 620 px everything stacks. The back link names the live front style (Shelf, Contents, Timeline).
+- **Themes.** `themes/themes.js` writes the active theme's stylesheet before paint (default `trace`; the visitor's choice is kept in `localStorage` `site-theme`; `?theme=night` forces one). Tokens: `--bg --ink --ink-2 --rule --accent`, fonts, `--tone-*`, `--cover-bg --cover-ink --cover-accent`, `--floor-shadow`, `--spine-shade`.
 
 ## 6. Design decisions (do not undo by accident)
 
-These came from the owner's direct feedback, in roughly this order:
-
-- **Writing:** never use em dashes or en dashes (organisation rule); use commas, semicolons, parentheses or periods. Applies to code comments, docs and site text. The tools warn about dashes and offer a fix.
-- **Bookshelf carousel** modelled on a "Favorite books" reference video: spines in a row, one book turned open to show its cover.
-- **One typeface, Archivo,** in every theme, everywhere (titles, spines, captions). The owner removed the serif headings ("the fonts of the carousel are perfect").
-- **Trace is the default theme.** Its accent is burnt orange `#c4512f` (the owner disliked the earlier blueprint blue). **Night has no orange** at all (the owner asked to remove it); its accent is white and the cover tag grey. Clay keeps its brick accent.
-- **No orange spine:** Lego City's spine is light; the shelf uses the neutral tones only.
-- **Spine shading** is a flat face with a thin darker strip at each edge (a "small fillet"), not a rounded cylinder.
-- **No "Selected Work" heading** above the shelf.
-- **Work list** is a small collapsed button with small readable text, not a full index.
-- **Covers:** small animated line drawings like the Grasshopper cards instead of full photographs; drawing roughly half size, bottom left, sitting directly on the description; description three lines max in small text; orange category and year bottom right; no author name.
-- **Tools save nothing remotely:** both tools work in the browser and hand back a zip with repository paths; the owner uploads and commits. Drafts live in `localStorage` (`works-manager-draft-v1`, `works-layout-draft-v1`). Images added in the site manager live only in that tab until downloaded.
+- **Writing:** never use em dashes or en dashes (organisation rule); use commas, semicolons, parentheses or periods. Applies to code comments, docs and site text. The tools warn about dashes.
+- **One accent colour per page,** orange red in Trace, on a plain paper like canvas; no card look on pages. **Night has no orange** (its accent is white). Clay keeps its brick accent.
+- **One typeface, Archivo,** in every theme, everywhere.
+- **Three front styles, one live at a time,** each with its own arrangement kept in `site.json`, switchable in the layout editor or the site manager. The live style stays as the owner sets it; the timeline was built in November 2026 and left unpublished until he checks its years.
+- **Bookshelf** modelled on a "Favorite books" reference video; **Contents cards** on a contents page reference (here light grey blocks); **Timeline** on a project steps infographic (month row with red underlines, grey bars, dashed red lines to red icon circles of different sizes, big numbers, bold titles, grey text, staggered heights): here years, the theme accent, and the project drawings in the circles.
+- **Spine shading** is a flat face with a thin darker strip at each edge; **no orange spine**; **no "Selected Work" heading**; **Work list** is a small collapsed button.
+- **Covers:** small animated line drawings instead of photographs.
+- **No tokens.** The owner disliked the GitHub token system; tools never write to GitHub. They download a zip of changed files, merged with what is on GitHub so tools never undo each other, and guide the upload.
 - **Layout safety:** layout options are fixed choices on a 12 column grid; screen-size behaviour is decided by CSS, never by content.
+- **Commits under his name only** (section 2).
 
 ## 7. The tools
 
-**Site manager (manage.js).** Loads `content/site.json` and every local project.json; tabs: Works (placement select per row: book and list / list only / hidden; drag or arrows; edit; remove with confirm), Shelf order (carousel ids), Top bar, Site settings, Download (checks, changed-file table, zip). The editor drawer changes with the type (project, website, repository with "Fill from GitHub" via the public API, remote project with a project.json check). Project images are converted to WebP in the browser (canvas, max edge 2400/3200/4000) and image covers are cropped at 900 x 1216 like `tools/images.py`. Existing folder images are listed with the GitHub contents API using `site.json` `repo`. Live cover preview uses the site's own CSS and `Covers`. Removing a published project leaves its folder; the Download tab lists folders to delete by hand.
+All four tools share a top bar (tool name, links to the others, undo/redo, status, *Revert*, *Download changes*), keep a draft in `localStorage`, read the repository through `Repo`, and save through `Repo.save` (below). The three front styles appear with the same names and pictograms in each.
 
-**Layout editor (layout.js).** Loads local projects; the right pane is an iframe of `project.html?p=<folder>&preview=1` sized to a real device (Desktop 1440x900, Laptop 1280x800, Half screen 960x1000, Tablet landscape 1180x820, Tablet portrait 820x1180, Phone landscape 844x390, Phone 390x844) and scaled to fit. Messages (same origin only): editor to page `works-layout` (the draft project) and `works-layout-select` (highlight); page to editor `works-layout-ready` and `works-layout-pick` (a click on a block or the header). The side panel lists the header and blocks (drag to reorder, add after selection, duplicate, hide, delete) and an inspector with layout choices and text fields. Undo and redo keep up to 200 steps per project; typing in one field is one step. Download gives `projects/<folder>/project.json` for each changed project in a zip.
+**Saving (repo.js).** `Repo.read(path)`: on the Pages site, one call to `api.github.com/repos/<repo>/commits/main` (sha only, cached a minute) and the file of exactly that commit from `raw.githubusercontent.com`, so a tool never starts from a copy the site has not caught up with; if GitHub cannot be reached, the published site; on a local server, the local file. `Repo.list(prefix)` uses one call to the recursive git tree. `Repo.save(opts)`: re-reads each JSON file from GitHub, merges by top level key (`merge(base, mine, fresh)`: keys the tool did not change take GitHub's version; keys it changed take its version, and are reported when GitHub changed them too, with a tick to proceed), lists the files, downloads `works-<tool>-<date>.zip` (with `UPLOAD-NOTES.txt`), then shows the upload steps with a link to `https://github.com/<repo>/upload/main` and *I have uploaded it*, which re-reads the files and, when GitHub has them, calls `done` (new baseline, draft cleared). Images are added to the zip as they are.
 
-**Cover animation editor (covers-editor.js).** Loads `site.json` and the books on the shelf that have a drawing; shows every cover live (all animating) plus a large view of the selected one, with Trace / Night / Clay buttons. Left: *All books* (edits `covers.default`) and each book (edits `covers.books[id]`; a value set there is an override, the arrow removes it). Sliders with number boxes for size, left/right, up/down, speed, and thickness and opacity for each ink. Undo/redo, revert, download of `content/site.json` (only `covers` differs). Draft key `works-covers-draft-v1`. Because it rewrites the whole site.json from the published copy, unsaved site manager changes must be uploaded first.
+**Site manager (manage.js).** Loads `site.json` and every local project.json. Tabs: Works (order by drag or arrows; per row *Shelf* and *Timeline* toggles, the cards that include it, shown or hidden, Edit, Layout, Remove with confirm; removing a work also takes it off the timeline and out of cards), Front page (the three styles, which is live, *Make it the front page*, *Arrange* in the layout editor, and a table of where each work appears), Top bar, Site settings, Download (checks, changed files, *Download changes*). The editor drawer changes with the type (project, website, repository with "Fill from GitHub", remote project) and has *Where it appears*: shown or hidden, a book on the shelf, an item on the timeline. Images are converted to WebP in the browser; image covers are cropped at 900 x 1216. Draft key `works-manager-draft-v1`.
 
-**Book effect editor (book-editor.js).** The preview is `index.html?bookpreview=1` in a device-sized iframe; the editor posts `works-book` with the values and the shelf re-applies and re-measures (`works-book-ready` back). A master slider maps 0 to 100 onto the surface settings (65 reproduces the defaults exactly; 100 adds a rounded spine and corner rounding); proportions and speed are only set individually. Draft key `works-book-draft-v1`. Downloads `content/site.json` with only `book` changed (keys equal to the defaults are dropped).
+**Layout editor (layout.js).** Opens on a choice: the three front styles (pictogram, description, *Front page now* on the live one) and the project pages. The top bar switches between Bookshelf, Cards, Timeline and Project pages (the live style has a dot). The right side is the real page in a device-sized frame (Desktop 1440x900 to Phone 390x844, buttons above the frame). Panels:
+- *Bookshelf*: books on the shelf (drag, arrows, take off, put on), autoplay seconds, Work list button; links to the book effect and cover tools.
+- *Contents cards*: heading, cards in a row, numbers, drafting grid; the cards (drag, add, duplicate, delete) and the selected card's title, drawing, lines, the works it opens or a web address.
+- *Timeline*: title, line under it, order, items per row, heading for items without a year; phases (label, from, to, a *?* tick for a year to confirm); items grouped by year (arrows move within a year; add a work or a milestone) and the selected item's work, year with *Year still to confirm*, title, lines, drawing, web address, circle size, line length, hide, delete. A note counts the years still marked to confirm.
+- *Project pages*: the header (title position, facts, introduction size and alignment, texts and facts) and blocks (drag, add after selection, duplicate, hide, delete; width, row, position, vertical alignment, space above, image shape and focus, *Images: Separate / Joined, as a spread* for galleries, text heading, size and alignment, content fields).
+Clicking an item in the preview selects it. *Make this the front page* sets `front`. Undo and redo keep up to 200 steps per document (the site, or a project); typing in one field is one step. The zip holds `content/site.json` (only the keys it changed: front, carousel, autoplaySeconds, showIndex, contents, timeline) and each changed project.json. Draft key `works-layout-draft-v2`.
 
-**Publishing (github.js).** A fine-grained personal access token (Contents: read and write on the repository only) is kept in `localStorage` (`works-gh-token`, repository in `works-gh-repo`, default guessed from the Pages address or `site.json` `repo`). `GH.read` uses the contents API when connected, else fetches from the site; `Site.getJSON` routes through it on tool pages (`body.page-manage`). A publish is one commit: blobs, a tree on top of the current main, a commit, then `PATCH refs/heads/main` without force (a race fails cleanly). Each tool's `publishNow` builds the plan from fresh reads: the site manager writes `site.json` except `covers` and `book` (taken from GitHub), plus project files, new images, and deletions of removed project folders (via the recursive tree); the cover and book tools write only their key; the layout editor writes whole project.json files. A conflict is reported when the part a tool owns differs on GitHub from what the tool loaded; the dialog then needs an explicit tick to replace it. After success each tool takes the published content as its new baseline and clears its draft. Tested in previous sessions with Playwright against an in-memory mock of the GitHub API (`page.route('https://api.github.com/**')`).
+**Cover animation editor (covers-editor.js).** A switch for Bookshelf, Cards and Timeline (from `?front=`, else the live style). It shows every drawing of that style live (book covers, card figures, timeline circles) plus a large view of the selected one, with Trace / Night / Clay buttons. Left: *All* (the style's default) and each item (its own values; the arrow removes one). Sliders with number boxes for size, left/right, up/down, speed, and thickness and opacity for each ink. Undo/redo, revert, download (only `covers` changes). Draft key `works-covers-draft-v2`.
 
-**Health check (tools/health.mjs).** Node 20, no dependencies. Errors: invalid JSON, works entries without a folder or project.json, carousel ids not in works, top bar links missing a label or address, missing referenced files (cover, image, gallery, video, poster), unknown block types or cover drawings (drawing names are read from `ART.name =` in covers.js), different `?v=` numbers across the HTML pages, files over 50 MB, repository over 900 MB. Warnings: external links that fail (401, 403, 429 and 999 count as refused, only noted), images over 1.5 MB, repository over 700 MB, long dashes, hidden books still on the shelf. The workflow runs on push to main, Mondays 15:17 UTC and by hand; errors open or update an issue labelled `site-health` (warnings only on scheduled or manual runs), and a clear run closes it. The job fails on errors.
+**Book effect editor (book-editor.js).** For the Bookshelf style. The preview is always `index.html?front=shelf&preview=1`, whichever style is live (a note says when the shelf is not live). A master slider maps 0 to 100 onto the surface settings (65 reproduces the defaults; 100 adds a rounded spine and corner rounding); proportions and speed are set individually. Draft key `works-book-draft-v1`. Downloads `site.json` with only `book` changed.
+
+**Site upkeep (`.github/workflows/health.yml`).** On every push to main, Mondays 15:17 UTC and by hand: (1) `python3 tools/images.py copies`, committed back under the owner's name if anything changed, with a Pages build requested; (2) `node tools/health.mjs` (Node 20, no dependencies). Errors: invalid JSON, works without a folder or project.json, carousel ids, card works or timeline works not in works, unknown drawings, timeline years not four digits, an unknown `front`, missing referenced files, unknown block types, different `?v=` numbers, files over 50 MB, repository over 900 MB. Warnings: external links that fail (401, 403, 429 and 999 only noted), images over 1.5 MB (light copies excepted), images without an up to date light copy, repository over 700 MB, long dashes, hidden books still on the shelf, years marked to confirm when the timeline is live (a note otherwise). Errors open or update an issue labelled `site-health` (warnings only on scheduled or manual runs); a clear run closes it.
 
 ## 8. Open items
 
-- Years are blank for Space Under Flyover, Natural Healing and Sundar Bari.
-- The footer "about" text is a placeholder taken from the Grasshopper contributor line; the owner has not written a bio.
-- The repository About box on GitHub has no description or website yet (owner's job).
-- A custom domain was discussed but not set up.
-- The IDA Interior drawing is the busiest of the covers; the owner accepted it but it could be simplified.
+- **Years to confirm.** Thirteen timeline items and two phases carry draft years (`"draft": true`): Architect's Center 2017, Handloom 2019, Space Under Flyover 2020, Metal Roofing 2021, Golf Hotel 2021, Shakharia 2022, Mazharul 2022, ARI Office 2022, Workshop Sessions 2022, Gulshan-1 2023, Hasan 2023, and the phases Undergraduate studies 2017 to 2020 and Practice and teaching 2021 to 2023. The project pages themselves show no guessed years. Known years: Natural Healing, Sundar Bari, IDA Interior 2020; Lego City 2021; Promising Teacher of the Year 2022; Parametric Screening 2024 and Sentience 2025 (MS year 1, quarters 1 and 2, before the 2026 thesis); Kybele 2026 (Radiance Workshop, 1 September 2026); Target2Plan 2026.
+- Card grouping is a first draft: Undergraduate now has seven projects, Other Projects holds the residences, hotel, interiors, roofing research, workshop and transport renders.
+- The footer "about" text is a placeholder; the owner has not written a bio. The Awards and Sketches page is in the work list only.
+- The repository About box on GitHub has no description or website yet (owner's job). A custom domain was discussed but not set up.
 - New projects added through the site manager get a general drawing (`tower`, `plan`, `web`, `repo`); a bespoke drawing needs code in `covers.js`.
 
 ## 9. History in brief
 
-1. Repo started as loose A3 portfolio pages (WebP) at the root. They were moved into `projects/<folder>/`, covers were cropped, and the site was built and merged in pull request #1.
-2. Repo renamed to `works_shafi`; README, GUIDE and the Grasshopper site's Portfolio link updated.
-3. Visual changes per section 6; drawn covers added and refined over several rounds.
-4. Site manager added; `site.json` moved to `works` + `carousel`.
-5. Layout editor and the 12 column project grid added; then five text sizes and four paragraph alignments.
-6. Cover animation editor added (size, position, speed, and thickness and opacity per ink, as defaults plus per-book overrides). The owner then set per-book cover sizes and ink weights with it and uploaded them.
-7. Book effect editor added (block to full book).
-8. Publish to GitHub from every tool, and the weekly site health check. Next planned (owner's order): upload all projects and websites, then link previews and search visibility (static share pages per project), image budget, visit counts, self-hosted font, custom domain.
-9. Second front page, the contents cards (after a contents page reference with maroon blocks, here light grey), switchable in one click in the site manager's Front page tab; seven cards: Target2Plan, Kybele, Fabrication, Grasshopper Workflows, Simulation Workflows, Undergraduate, Other Projects. Then thick wall axonometric drawings (solid faces, see covers.js `F`, `solid`, `wall`; faces are sorted back to front and filled with `--cover-paper`): `target2plan`, `kybele`, `fabrication`, `simulation`. Card links: Target2Plan project page (projects/target2plan, gifs from the Target2Plan repo's media/gallery; header buttons to the web app and the source), Kybele on food4Rhino, Fabrication and Simulation to their flipbook pages (42 and 15). Other Projects shows In preparation.
+1. Repo started as loose A3 portfolio pages at the root, moved into `projects/<folder>/`; the site was built and merged in pull request #1.
+2. Repo renamed to `works_shafi`.
+3. Visual changes per section 6; drawn covers added and refined.
+4. Site manager; `site.json` moved to `works` + `carousel`.
+5. Layout editor and the 12 column project grid; five text sizes and four alignments.
+6. Cover animation editor; book effect editor.
+7. Publish from every tool with a token, and the weekly health check.
+8. Second front page, the contents cards, and the thick wall drawings for Target2Plan, Kybele, Fabrication and Simulation.
+9. November 2026: the owner uploaded the portfolio book's 31 spreads. They were cut into single pages and organised into 13 new project folders (Handloom, Metal Roofing, Architect's Center, Workshop, Sentience, Parametric Screening, Shakharia, Mazharul, Golf Hotel, Hasan, ARI Office, Gulshan-1, Awards) and the updated Lego City (9 pages) and Flyover (4); IDA Interior and Natural Healing took the book's standalone single pages; spreads show as joined galleries; light copies and the upkeep workflow added. Twelve new drawings. The third front style, the timeline, built after the owner's reference. The layout editor rebuilt around the three styles (start screen, a panel per style, project pages kept); the site manager, cover and book tools made consistent with them. Token publishing replaced by zip downloads (`repo.js`), at the owner's request. Website entries for Kybele, Simulation Workflows and Transport Visualization, and a Portfolio book link in the top bar.

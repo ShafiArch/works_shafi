@@ -1,27 +1,11 @@
-/* Front page: the bookshelf carousel and the project index. When site.json
-   "front" is "contents", the cards in assets/contents.js are shown instead. */
+/* Front page, "shelf" layout: the bookshelf carousel. Every work on the shelf is
+   a book; the active one turns to show its cover with a live line drawing.
+   assets/front.js chooses the layout and calls Shelf.build(root, site, books).
+   build() returns { relayout(), select(i), destroy() } so the tools can redraw it. */
 (function () {
   "use strict";
   var S = window.Site, esc = S.esc;
   var AUTO_TONES = ["light", "dark", "mid"];
-
-  S.getJSON("content/site.json").then(function (site) {
-    S.renderChrome(site);
-    document.title = site.name + (site.tagline ? ", " + site.tagline : "");
-    return S.loadSite(site).then(function (r) {
-      // two front pages: the bookshelf (here) or the contents cards (assets/contents.js)
-      if (window.Contents && window.Contents.choose(site) === "contents") {
-        window.Contents.build(site, r.works, new URLSearchParams(location.search).get("group"));
-        if (site.showIndex !== false) buildIndex(r.works);
-        return;
-      }
-      build(site, r.books, r.works);
-    });
-  }).catch(function (err) {
-    console.error(err);
-    document.querySelector("[data-shelf]").innerHTML =
-      '<p class="load-error">The site content could not be loaded. If you opened this file directly, run a small local server (see GUIDE.md).</p>';
-  });
 
   function tone(item, i) {
     var t = item.shelf.tone;
@@ -56,10 +40,9 @@
       '<span class="ac-tag">' + meta + "</span></span></span>";
   }
 
-  function build(site, items, works) {
-    var root = document.querySelector("[data-shelf]");
-    if (site.showIndex !== false) buildIndex(works);
-    if (!items.length) { root.innerHTML = '<p class="load-error">No books on the shelf yet.</p>'; return; }
+  function build(root, site, items, opts) {
+    opts = opts || {};
+    if (!items.length) { root.innerHTML = '<p class="load-error">No books on the shelf yet.</p>'; return { destroy: function () {}, relayout: function () {}, select: function () {} }; }
 
     root.innerHTML =
       '<h1 class="visually-hidden">' + esc(site.name) + "</h1>" +
@@ -84,14 +67,14 @@
     var canvases = books.map(function (b, i) {
       var c = b.querySelector(".ac-canvas");
       if (c && window.Covers) {
-        var cs = S.coverStyle(site, items[i].id);
+        var cs = S.coverStyle(site, items[i].id, "shelf");
         S.applyCoverBox(c, cs);
         window.Covers.mount(c, c.dataset.art, i, cs);
       }
       return c;
     });
-    var n = items.length, active = 0, playing = (site.autoplaySeconds || 0) > 0;
-    var delay = (site.autoplaySeconds || 3.5) * 1000, timer = null, hold = false, started = 0;
+    var n = items.length, active = Math.min(opts.start || 0, n - 1), playing = !opts.still && (site.autoplaySeconds || 0) > 0;
+    var delay = (site.autoplaySeconds || 3.5) * 1000, timer = null, hold = false, started = 0, alive = true;
 
     function metrics() {
       var h = probe.offsetHeight, s = probe.offsetWidth;
@@ -144,6 +127,7 @@
       renderCaption();
       if (window.Covers) window.Covers.setActive(canvases[active]);
       if (user) restart();
+      if (user && opts.onPick) opts.onPick(active);
     }
 
     function tick() {
@@ -154,7 +138,7 @@
       if (p >= 1) { started = now; p = 0; go(active + 1); }
       bar.style.transform = "scaleX(" + p + ")";
     }
-    function loop() { tick(); timer = requestAnimationFrame(loop); }
+    function loop() { if (!alive) return; tick(); timer = requestAnimationFrame(loop); }
     function restart() { started = 0; }
     function setPlaying(v) {
       playing = v; restart();
@@ -187,73 +171,49 @@
       var dx = e.clientX - x0;
       if (Math.abs(dx) > 40) { dragged = true; go(active + (dx < 0 ? 1 : -1), true); x0 = e.clientX; }
     });
-    window.addEventListener("pointerup", function () { x0 = null; setTimeout(function () { dragged = false; }, 0); });
+    function onUp() { x0 = null; setTimeout(function () { dragged = false; }, 0); }
+    window.addEventListener("pointerup", onUp);
 
     var rz;
-    window.addEventListener("resize", function () {
-      track.classList.add("no-anim");
+    function relayout(soft) {
+      if (!soft) track.classList.add("no-anim");
       fitSpines();
       layout();
       if (window.Covers) window.Covers.refresh();
       clearTimeout(rz);
       rz = setTimeout(function () { track.classList.remove("no-anim"); }, 120);
-    });
+    }
+    function onResize() { relayout(); }
+    function onTheme() {
+      fitSpines(); layout();
+      if (window.Covers) window.Covers.refresh();
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (alive) { fitSpines(); layout(); } });
+    }
+    window.addEventListener("resize", onResize);
+    window.addEventListener("site-theme", onTheme);
 
     track.classList.add("no-anim");
-    go(0);
+    go(active);
     setPlaying(playing);
     requestAnimationFrame(function () { requestAnimationFrame(function () { track.classList.remove("no-anim"); root.classList.add("ready"); }); });
     fitSpines();
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitSpines(); layout(); });
-    /* live preview for the book effect editor (book.html) */
-    if (new URLSearchParams(location.search).get("bookpreview") === "1" && window.parent !== window) {
-      window.addEventListener("message", function (e) {
-        if (e.origin !== location.origin || !e.data || e.data.type !== "works-book") return;
-        S.applyBook(root, e.data.book);
-        track.classList.add("no-anim"); fitSpines(); layout();
-        if (window.Covers) window.Covers.refresh();
-        requestAnimationFrame(function () { track.classList.remove("no-anim"); });
-      });
-      document.addEventListener("click", function (e) { if (e.target.closest("a.book.is-active, .cap-title, .cap-open, .top a")) e.preventDefault(); }, true);
-      window.parent.postMessage({ type: "works-book-ready" }, location.origin);
-    }
-    window.addEventListener("site-theme", function () {
-      fitSpines(); layout();
-      if (window.Covers) window.Covers.refresh();
-      if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitSpines(); layout(); });
-    });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (alive) { fitSpines(); layout(); } });
     loop();
 
+    return {
+      relayout: relayout,
+      select: function (i) { if (i >= 0 && i < n) go(i); },
+      active: function () { return active; },
+      destroy: function () {
+        alive = false; cancelAnimationFrame(timer);
+        window.removeEventListener("resize", onResize);
+        window.removeEventListener("site-theme", onTheme);
+        window.removeEventListener("pointerup", onUp);
+        if (window.Covers) canvases.forEach(function (c) { if (c) window.Covers.unmount(c); });
+        root.innerHTML = ""; root.classList.remove("ready");
+      }
+    };
   }
 
-  /* Work list: a small button under the shelf that opens the full list. */
-  function buildIndex(items) {
-    var box = document.querySelector("[data-index]");
-    if (!box) return;
-    box.innerHTML =
-      '<button type="button" class="wl-toggle" aria-expanded="false" aria-controls="work-list">' +
-      'Work list <span class="wl-count">' + S.pad(items.length - 1) + '</span><span class="wl-chev" aria-hidden="true"></span></button>' +
-      '<div class="wl-panel" id="work-list" inert><div class="wl-inner"><ol class="wl-list">' + items.map(function (it, i) {
-        var ext = it.kind === "link" && it.open === "tab" ? S.linkAttrs(it.href) : "";
-        return '<li><a href="' + esc(it.href) + '"' + ext + ">" +
-          '<span class="wl-n">' + S.pad(i) + "</span>" +
-          '<span class="wl-t">' + esc(it.title) + "</span>" +
-          '<span class="wl-c">' + esc(it.category || "") + "</span>" +
-          '<span class="wl-y">' + esc(it.year || "") + "</span></a></li>";
-      }).join("") + "</ol></div></div>";
-    var btn = box.querySelector(".wl-toggle"), panel = box.querySelector(".wl-panel");
-    function setOpen(open, scroll) {
-      btn.setAttribute("aria-expanded", String(open));
-      box.classList.toggle("is-open", open);
-      if (open) panel.removeAttribute("inert"); else panel.setAttribute("inert", "");
-      if (open && scroll) setTimeout(function () {
-        var over = box.getBoundingClientRect().bottom - window.innerHeight + 24;
-        if (over > 0) window.scrollBy({ top: over, behavior: "smooth" });
-      }, 480);
-    }
-    btn.addEventListener("click", function () { setOpen(btn.getAttribute("aria-expanded") !== "true", true); });
-    function fromHash() { if (location.hash === "#index") setOpen(true, true); }
-    window.addEventListener("hashchange", fromHash);
-    fromHash();
-  }
+  window.Shelf = { build: build };
 })();

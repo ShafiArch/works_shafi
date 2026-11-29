@@ -1,0 +1,52 @@
+{
+  "title": "Workshop Sessions",
+  "subtitle": "Seven sessions in parametric modelling with Rhino and Grasshopper",
+  "category": "Teaching",
+  "shelf": {
+    "art": "loft",
+    "tone": "dark",
+    "spine": "Workshop Sessions"
+  },
+  "meta": [
+    [
+      "Format",
+      "Seven sessions, each one idea taken through a short sequence of steps"
+    ],
+    [
+      "Tools",
+      "Rhino, Grasshopper, LunchBox"
+    ]
+  ],
+  "intro": "A course from thinking parametric in Rhino to complex forms in Grasshopper. Each session takes one idea through a few steps, then builds the definition live, so the script and the form grow together.",
+  "blocks": [
+    {
+      "type": "gallery",
+      "columns": 2,
+      "joined": true,
+      "items": [
+        {
+          "src": "01.webp",
+          "alt": "Sessions one to three"
+        },
+        {
+          "src": "02.webp",
+          "alt": "Sessions four to six"
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "heading": "Sessions",
+      "body": "1. **Rhino, thinking parametric**: gumball and control points.\n2. **Rhino, slicing**: sweep, surface, contour.\n3. **Grasshopper, loft, bend and twist.**\n4. **Grasshopper, panelling**: LunchBox, grids and panels.\n5. **Screening**: Voronoi and attractors on a UV morph.\n6. **Complex form**: a stadium from combined parameters.\n7. **Segmented forms** and a **radial folded plate**."
+    },
+    {
+      "type": "image",
+      "src": "03.webp",
+      "alt": "Session seven: segmented forms and a radial folded plate",
+      "layout": {
+        "width": "half",
+        "align": "center"
+      }
+    }
+  ]
+}

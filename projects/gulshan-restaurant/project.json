@@ -1,0 +1,28 @@
+{
+  "title": "Gulshan-1 Restaurant",
+  "subtitle": "A low lit dining room wrapped in doodle walls",
+  "category": "Interior",
+  "shelf": {
+    "art": "restaurant",
+    "tone": "dark",
+    "spine": "Gulshan-1 Restaurant"
+  },
+  "meta": [
+    [
+      "Type",
+      "Proposal"
+    ],
+    [
+      "Site",
+      "Gulshan 1, Dhaka"
+    ]
+  ],
+  "intro": "An intimate, low lit dining room made for candle lit service. As the client asked, dark immersive walls carry bold, whimsical doodles, for a playful yet moody atmosphere.\n\nControlled ambient light brings out the graphics without overpowering the room, and the art walls double as branding, a memorable backdrop for the restaurant.",
+  "blocks": [
+    {
+      "type": "image",
+      "src": "01.webp",
+      "alt": "Restaurant interior views with the doodle walls"
+    }
+  ]
+}

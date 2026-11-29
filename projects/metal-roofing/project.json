@@ -1,0 +1,79 @@
+{
+  "title": "Impact Analysis of Metal Roofing in RMG Industries",
+  "subtitle": "Roof form, colour and insulation against the heat of Dhaka's garment factories",
+  "category": "Research",
+  "shelf": {
+    "art": "roofing",
+    "tone": "dark",
+    "spine": "Metal Roofing"
+  },
+  "meta": [
+    [
+      "Study",
+      "Impact analysis of metal roofing in RMG industries, a case of Dhaka"
+    ],
+    [
+      "Author",
+      "Nazmul Ahmed Roni"
+    ],
+    [
+      "My part",
+      "Methodology, the simulation workflow, the Grasshopper script for EnergyPlus, and the output data"
+    ],
+    [
+      "Case",
+      "A ready made garments factory in Gazipur, Dhaka"
+    ],
+    [
+      "Tools",
+      "Grasshopper, Ladybug, Honeybee, EnergyPlus"
+    ]
+  ],
+  "intro": "A ready made garments (RMG) factory in Gazipur, Dhaka was the case: RCC slabs, brick walls, a steel truss and a corrugated iron (CI) sheet roof. The study looked at the topmost zone, directly under the roof, where workers feel the heat most.\n\nThree roof forms were compared: a pitched roof without a skylight, a pitched roof with one, and a sawtooth roof with north facing skylights. The sawtooth roof came out best, letting in diffuse daylight from the north with little direct solar gain, so the light improves without warming the room.",
+  "blocks": [
+    {
+      "type": "gallery",
+      "columns": 2,
+      "joined": true,
+      "items": [
+        {
+          "src": "01.webp",
+          "alt": "Roof configurations and the script workflow"
+        },
+        {
+          "src": "02.webp",
+          "alt": "Insulators, the sawtooth roof and comparison charts"
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "heading": "Key findings",
+      "body": "Material and construction detail decide the comfort of an industrial building. Of all the configurations tested, a white CI sheet with a 75 mm air gap and 25 mm EPS insulation kept the lowest operative temperature and the highest thermal resistance, several degrees below a black or blue roof without insulation. Lighter colours, ventilation gaps and inexpensive insulation are simple decisions that cut heat gain in unconditioned factories."
+    },
+    {
+      "type": "gallery",
+      "columns": 2,
+      "joined": true,
+      "items": [
+        {
+          "src": "03.webp",
+          "alt": "Ladybug and Honeybee definition, part one"
+        },
+        {
+          "src": "04.webp",
+          "alt": "Ladybug and Honeybee definition, part two"
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "src": "05.webp",
+      "alt": "EnergyPlus simulation and conclusion charts",
+      "layout": {
+        "width": "half",
+        "align": "center"
+      }
+    }
+  ]
+}

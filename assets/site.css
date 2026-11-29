@@ -290,6 +290,10 @@ button { font: inherit; color: inherit; }
 .blk-image img, .blk-gallery img { width: 100%; height: auto; background: var(--rule); }
 .blk-gallery { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: clamp(12px, 2vw, 28px); }
 @media (max-width: 640px) { .blk-gallery { grid-template-columns: 1fr; } }
+/* "joined": true, pages of a spread side by side with no gap (they stack on phones, with a hairline gap) */
+.blk-gallery.is-joined { gap: 0; }
+.blk-gallery.is-joined img { background: none; }
+@media (max-width: 640px) { .blk-gallery.is-joined { gap: 10px; } }
 .blk-text, .blk-links { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: clamp(20px, 5vw, 80px); }
 .blk-text h2, .blk-links h2 {
   margin: 0; font-family: var(--title-font); font-weight: var(--title-weight); font-stretch: var(--title-stretch);
@@ -402,7 +406,7 @@ button { font: inherit; color: inherit; }
 /* --card-block: the block behind each drawing; themes may set it, otherwise a light grey from the theme ink */
 .contents { padding: clamp(40px, 9vh, 110px) var(--gutter) 0; }
 /* the faint drafting grid covers the whole page in this layout */
-body.front-contents {
+body.front-contents:not(.no-grid) {
   --ct-grid: color-mix(in srgb, var(--ink) 6%, transparent);
   background-image: linear-gradient(var(--ct-grid) 1px, transparent 1px), linear-gradient(90deg, var(--ct-grid) 1px, transparent 1px);
   background-size: 56px 56px; background-position: center top;
@@ -413,13 +417,13 @@ body.front-contents {
 .ct-back { display: inline-block; font-size: 13px; color: var(--ink-2); margin-bottom: 8px; }
 .ct-back:hover { color: var(--accent); }
 .ct-back + .ct-head { margin-top: -28px; }
-.ct-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(28px, 4vh, 48px) clamp(14px, 1.6vw, 28px); }
-.ct-grid:has(> :nth-child(5):last-child), .ct-grid:has(> :nth-child(4):last-child) { grid-template-columns: repeat(auto-fit, minmax(0, 220px)); justify-content: end; }
-@media (max-width: 1180px) { .ct-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .ct-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ct-grid { display: grid; grid-template-columns: repeat(var(--ct-cols, 7), minmax(0, 1fr)); gap: clamp(28px, 4vh, 48px) clamp(14px, 1.6vw, 28px); }
+.ct-grid.is-fit { grid-template-columns: repeat(auto-fit, minmax(0, 220px)); justify-content: end; }
+@media (max-width: 1180px) { .ct-grid, .ct-grid.is-fit { grid-template-columns: repeat(min(4, var(--ct-cols, 4)), minmax(0, 1fr)); justify-content: stretch; } }
+@media (max-width: 760px) { .ct-grid, .ct-grid.is-fit { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 .ct-card { display: flex; flex-direction: column; color: inherit; text-decoration: none; min-width: 0; }
-.ct-fig { position: relative; display: block; aspect-ratio: 1 / 1.08; margin-bottom: 18px; }
+.ct-fig { position: relative; display: block; aspect-ratio: 1 / 1.08; margin-bottom: 18px; container-type: inline-size; }
 .ct-block {
   position: absolute; right: 0; top: 0; width: 76%; aspect-ratio: 1; background: var(--card-block, color-mix(in srgb, var(--ink) 9%, var(--bg)));
   transition: transform 0.35s ease, background-color 0.35s ease;
@@ -427,7 +431,11 @@ body.front-contents {
 .ct-num { position: absolute; right: 7%; top: 3%; font-weight: 800; font-size: clamp(22px, 2.4vw, 38px); line-height: 1; letter-spacing: -0.02em; }
 .ct-card.is-even .ct-num { top: auto; bottom: 0; right: 0; }
 /* drawn in the page ink (the shelf covers use the cover ink, which is dark in every theme) */
-.ct-canvas { position: absolute; left: 0; bottom: 4%; width: 88%; height: 80%; --cover-art-scale: 1; --cover-ink: var(--ink); --cover-paper: var(--bg); }
+.ct-canvas {
+  position: absolute; left: 0; bottom: 4%; width: calc(88% * var(--art-size, 1)); height: calc(80% * var(--art-size, 1));
+  transform: translate(calc(var(--art-x, 0) * 1cqw), calc(var(--art-y, 0) * 1cqw));
+  --cover-art-scale: 1; --cover-ink: var(--ink); --cover-paper: var(--bg);
+}
 .ct-card.is-even .ct-canvas { bottom: 14%; }
 .ct-title { display: block; text-align: right; font-weight: 700; letter-spacing: 0.06em; font-size: clamp(13px, 1.05vw, 16px); line-height: 1.25; min-height: 2.5em; }
 .ct-lines { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; margin-top: 14px; font-style: italic; font-size: 12.5px; color: var(--ink-2); text-align: right; }
@@ -436,7 +444,12 @@ a.ct-card:hover .ct-title, a.ct-card:focus-visible .ct-title { color: var(--acce
 a.ct-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; }
 .ct-card.is-soon { cursor: default; }
 .ct-card.is-soon .ct-lines { opacity: 0.7; }
-.front-contents .index { padding-top: clamp(40px, 7vh, 72px); }
+.front-contents .index, .front-timeline .index { padding-top: clamp(40px, 7vh, 72px); }
+/* in the layout editor's preview */
+.is-front-preview .ct-card, .is-front-preview .tl-item { cursor: pointer; outline: 1px dashed transparent; outline-offset: 8px; transition: outline-color 0.15s; }
+.is-front-preview .tl-item { outline-offset: 3px; }
+.is-front-preview .ct-card:hover, .is-front-preview .tl-item:hover { outline-color: var(--accent); }
+.is-front-preview .ct-card.is-selected, .is-front-preview .tl-item.is-selected { outline: 2px solid var(--accent); }
 @media (prefers-reduced-motion: reduce) { .ct-block { transition: none; } }
 
 /* project header buttons (project.json "actions") */
@@ -450,3 +463,41 @@ a.ct-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px;
 /* image and gallery blocks with "blend": true: white in the image takes the page colour, no frame.
    Light themes multiply; dark themes keep the image as it is (white would turn black otherwise). */
 .is-blend img, .blk-image.is-blend img { background: none; mix-blend-mode: var(--img-blend, multiply); }
+
+/* ---------- front page, timeline layout (assets/timeline.js) ---------- */
+/* after a project steps infographic: years underlined in the accent, a grey bar in segments,
+   dashed accent lines down to accent circles with the white line drawings, big numbers */
+.timeline { padding: clamp(40px, 8vh, 100px) var(--gutter) 0; }
+.timeline[hidden] { display: none; }
+.tl-wrap { max-width: 1560px; margin: 0 auto; --tl-bar: var(--card-block, color-mix(in srgb, var(--ink) 11%, var(--bg))); }
+.tl-head h1 { margin: 0; font-weight: 800; font-size: clamp(32px, 4.4vw, 60px); line-height: 0.95; letter-spacing: -0.03em; }
+.tl-head p { margin: 12px 0 0; font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-2); }
+.tl-row { margin-top: clamp(44px, 8vh, 84px); }
+.tl-row + .tl-row { margin-top: clamp(40px, 6vh, 64px); }
+.tl-years, .tl-bars, .tl-items { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+.tl-year { margin-right: clamp(10px, 1.2vw, 18px); padding-bottom: 7px; border-bottom: 2px solid var(--accent); font-weight: 700; font-size: clamp(13px, 1.1vw, 16px); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-bars { margin-top: 12px; }
+.tl-bar { display: flex; align-items: center; min-width: 0; height: clamp(16px, 1.6vw, 22px); margin-right: 5px; padding: 0 9px; background: var(--tl-bar); border-radius: 2px; }
+.tl-bar span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); }
+.tl-items { align-items: start; }
+.tl-item { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding-right: clamp(12px, 1.6vw, 24px); color: inherit; text-decoration: none; }
+.tl-stem { display: block; width: 0; height: var(--drop); margin-left: calc(var(--size) / 2 - 0.75px); border-left: 1.5px dashed var(--accent); }
+.tl-dot { position: relative; display: block; flex: none; width: var(--size); height: var(--size); border-radius: 50%; overflow: hidden; background: var(--accent); container-type: inline-size; transition: transform 0.35s var(--ease); }
+.tl-canvas {
+  position: absolute; left: 16%; top: 16%; width: calc(68% * var(--art-size, 1)); height: calc(68% * var(--art-size, 1));
+  transform: translate(calc(var(--art-x, 0) * 1cqw), calc(var(--art-y, 0) * 1cqw));
+  --cover-ink: var(--bg); --cover-accent: var(--bg); --cover-paper: var(--accent); --cover-center: 1; --cover-art-scale: 1;
+}
+.tl-num { margin-top: 14px; font-weight: 800; font-size: clamp(24px, 2.3vw, 38px); line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.tl-title { margin-top: 8px; font-weight: 700; font-size: clamp(13.5px, 1.05vw, 16px); line-height: 1.22; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tl-lines { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; font-size: 12px; line-height: 1.45; color: var(--ink-2); }
+.tl-lines span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+a.tl-item:hover .tl-dot, a.tl-item:focus-visible .tl-dot { transform: scale(1.05); }
+a.tl-item:hover .tl-title, a.tl-item:focus-visible .tl-title { color: var(--accent); }
+a.tl-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; }
+.tl-item.is-milestone { cursor: default; }
+@media (max-width: 560px) {
+  .tl-year { margin-right: 8px; }
+  .tl-lines { font-size: 11.5px; }
+}
+@media (prefers-reduced-motion: reduce) { .tl-dot { transition: none; } }

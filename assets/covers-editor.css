@@ -1,4 +1,6 @@
-/* Cover animation editor. Builds on manage.css and layout.css. */
+/* Cover animation editor. Builds on manage.css and layout.css, and shows the
+   drawings with the site's own classes: book covers (.art-cover), cards (.ct-fig)
+   and timeline circles (.tl-dot). */
 .c-themes button { padding: 5px 10px; }
 .c-stage { overflow: auto; padding: 24px; background: color-mix(in srgb, var(--ink) 5%, var(--bg)); }
 .c-hint { font-size: 12px; color: var(--ink-2); margin: 0 0 18px; max-width: 70ch; }
@@ -26,6 +28,19 @@
 .c-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 0; box-shadow: 0 0 0 1px var(--ink-2); }
 
 /* book effect editor */
+.b-note { margin: 10px 0 0; }
 .b-master .m-label { font-weight: 600; color: var(--ink); }
 .b-master input[type="range"] { height: 22px; }
 .b-presets { margin-top: 4px; }
+
+/* the cards and the timeline circles, at the size they have on the site */
+.c-ct { display: block; width: 200px; }
+.c-ct.is-big { width: 320px; }
+.c-ct .ct-fig { margin: 0; }
+.c-tl { display: grid; place-items: center; width: 200px; height: 170px; }
+.c-tl .tl-dot { --size: 110px; }
+.c-tl.is-big { width: 320px; height: 300px; }
+.c-tl.is-big .tl-dot { --size: 240px; }
+.c-card.is-sel .c-ct .ct-block { box-shadow: 0 0 0 2px var(--accent); }
+.c-card.is-sel .c-tl .tl-dot { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--ink); }
+.c-grid-contents, .c-grid-timeline { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }

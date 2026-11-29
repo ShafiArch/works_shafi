@@ -1,8 +1,13 @@
-# Site health check: after every commit to main, every Monday, or by hand
-# (Actions tab, Site health check, Run workflow). Problems open an issue labelled
-# site-health, which GitHub emails to you; the issue closes itself once a later
-# check is clear. The checks live in tools/health.mjs.
-name: Site health check
+# Site upkeep: after every commit to main, every Monday, or by hand (Actions tab,
+# Site upkeep, Run workflow).
+#
+# 1. Light copies: tools/images.py copies makes the small copy of every project
+#    image that the pages show (projects/<folder>/w/), so an image uploaded by any
+#    route gets its copy a minute later. If anything changed it is committed back,
+#    under the owner's name, and a GitHub Pages build is requested.
+# 2. Health check: tools/health.mjs. Problems open an issue labelled site-health,
+#    which GitHub emails to you; the issue closes itself once a later check is clear.
+name: Site upkeep
 
 on:
   push:
@@ -12,19 +17,43 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   issues: write
+  pages: write
 
 concurrency:
-  group: site-health
-  cancel-in-progress: true
+  group: site-upkeep
+  cancel-in-progress: false
 
 jobs:
-  check:
+  upkeep:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Make the light copies of project images
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 tools/images.py copies
+
+      - name: Commit the copies
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -A projects content/web-copies.json
+          if git diff --cached --quiet; then
+            echo "Nothing to commit."
+          else
+            git -c user.name="Shafiul Islam" -c user.email="145989139+ShafiArch@users.noreply.github.com" commit -m "Light copies of project images"
+            git push
+            # a push made by a workflow does not always start the Pages build; ask for one
+            gh api -X POST "repos/${{ github.repository }}/pages/builds" >/dev/null 2>&1 || echo "Could not request a Pages build (it usually starts on its own)."
+          fi
 
       - uses: actions/setup-node@v4
         with:

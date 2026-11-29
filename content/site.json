@@ -12,6 +12,10 @@
       "href": "index.html#index"
     },
     {
+      "label": "Portfolio book",
+      "href": "https://shafiarch.github.io/works_flipbook/"
+    },
+    {
       "label": "Grasshopper",
       "href": "https://shafiarch.github.io/Grasshopper/"
     },
@@ -25,13 +29,72 @@
       "project": "target2plan"
     },
     {
+      "id": "kybele",
+      "type": "website",
+      "title": "Kybele",
+      "subtitle": "A Grasshopper plugin for greenhouse lighting simulation",
+      "category": "Tool",
+      "year": "2026",
+      "url": "https://shafiarch.github.io/Kybele/",
+      "open": "tab",
+      "shelf": {
+        "art": "kybele",
+        "tone": "light",
+        "spine": "Kybele",
+        "coverText": "Kybele",
+        "coverNote": "Daylight to PPFD and DLI for plants, in Grasshopper"
+      }
+    },
+    {
       "project": "lego-city"
+    },
+    {
+      "project": "handloom-dwelling"
     },
     {
       "project": "space-under-flyover"
     },
     {
+      "project": "metal-roofing"
+    },
+    {
+      "project": "architects-center"
+    },
+    {
+      "project": "workshop-sessions"
+    },
+    {
       "project": "natural-healing"
+    },
+    {
+      "project": "sundar-bari"
+    },
+    {
+      "project": "ida-interior"
+    },
+    {
+      "project": "sentience"
+    },
+    {
+      "project": "parametric-screening"
+    },
+    {
+      "project": "shakharia-residence"
+    },
+    {
+      "project": "mazharul-residence"
+    },
+    {
+      "project": "golf-hotel"
+    },
+    {
+      "project": "hasan-residence"
+    },
+    {
+      "project": "ari-office"
+    },
+    {
+      "project": "gulshan-restaurant"
     },
     {
       "title": "Fabrication Works",
@@ -51,6 +114,22 @@
       "type": "website"
     },
     {
+      "id": "simulation-workflows",
+      "type": "website",
+      "title": "Simulation Workflows",
+      "subtitle": "Daylight and airflow studies of the handloom workers' dwelling",
+      "category": "Website",
+      "url": "https://shafiarch.github.io/simulation_workflows/",
+      "open": "tab",
+      "shelf": {
+        "art": "simulation",
+        "tone": "light",
+        "spine": "Simulation Workflows",
+        "coverText": "Simulation Workflows",
+        "coverNote": "Daylight with Radiance and ClimateStudio, airflow with Butterfly"
+      }
+    },
+    {
       "title": "Grasshopper Workflow Collection",
       "subtitle": "38 reusable Grasshopper definitions, open to download",
       "category": "Website",
@@ -68,22 +147,55 @@
       "type": "website"
     },
     {
-      "project": "sundar-bari"
+      "id": "transport-visualization",
+      "type": "website",
+      "title": "Transport Visualization",
+      "subtitle": "Animated renders of bridges, expressways and interchanges",
+      "category": "Website",
+      "url": "https://shafiarch.github.io/works_transport_visualization/",
+      "open": "tab",
+      "shelf": {
+        "art": "transport",
+        "tone": "dark",
+        "spine": "Transport Visualization",
+        "coverText": "Transport Visualization",
+        "coverNote": "Animated renders of bridges, expressways and interchanges"
+      }
     },
     {
-      "project": "ida-interior"
+      "project": "awards"
     }
   ],
   "carousel": [
+    "target2plan",
+    "kybele",
     "lego-city",
+    "handloom-dwelling",
     "space-under-flyover",
+    "metal-roofing",
+    "architects-center",
+    "workshop-sessions",
     "natural-healing",
-    "grasshopper-collection",
     "sundar-bari",
-    "ida-interior"
+    "ida-interior",
+    "sentience",
+    "parametric-screening",
+    "shakharia-residence",
+    "mazharul-residence",
+    "golf-hotel",
+    "hasan-residence",
+    "ari-office",
+    "gulshan-restaurant",
+    "fabrication-works",
+    "simulation-workflows",
+    "grasshopper-collection",
+    "transport-visualization"
   ],
   "contents": {
     "title": "Contents",
+    "columns": "auto",
+    "numbers": "alternate",
+    "grid": true,
     "cards": [
       {
         "id": "target2plan",
@@ -108,7 +220,7 @@
           "Free on food4Rhino"
         ],
         "works": [],
-        "url": "https://www.food4rhino.com/en/app/kybele-greenhouse-simulation"
+        "url": "https://shafiarch.github.io/Kybele/"
       },
       {
         "id": "fabrication",
@@ -141,11 +253,11 @@
         "title": "Simulation Workflows",
         "art": "simulation",
         "lines": [
-          "Handloom Workers dwelling",
-          "Airflow, daylight, energy"
+          "Handloom workers' dwelling",
+          "Daylight and airflow"
         ],
         "works": [],
-        "url": "https://shafiarch.github.io/works_flipbook/#p=15"
+        "url": "https://shafiarch.github.io/simulation_workflows/"
       },
       {
         "id": "undergraduate",
@@ -153,11 +265,13 @@
         "art": "lego",
         "lines": [
           "Academic and competition",
-          "5 projects"
+          "7 projects"
         ],
         "works": [
           "lego-city",
+          "handloom-dwelling",
           "space-under-flyover",
+          "architects-center",
           "natural-healing",
           "sundar-bari",
           "ida-interior"
@@ -167,8 +281,184 @@
         "id": "other-projects",
         "title": "Other Projects",
         "art": "homestead",
-        "lines": [],
-        "works": []
+        "lines": [
+          "Residences, a hotel, interiors",
+          "Research, teaching, renders"
+        ],
+        "works": [
+          "shakharia-residence",
+          "mazharul-residence",
+          "hasan-residence",
+          "golf-hotel",
+          "ari-office",
+          "gulshan-restaurant",
+          "metal-roofing",
+          "workshop-sessions",
+          "transport-visualization"
+        ]
+      }
+    ]
+  },
+  "timeline": {
+    "title": "Timeline",
+    "subtitle": "Selected works, by year",
+    "order": "oldest",
+    "perRow": "auto",
+    "otherLabel": "Other works",
+    "phases": [
+      {
+        "label": "Undergraduate studies",
+        "from": 2017,
+        "to": 2020,
+        "draft": true
+      },
+      {
+        "label": "Practice and teaching",
+        "from": 2021,
+        "to": 2023,
+        "draft": true
+      },
+      {
+        "label": "MS Design Technology, University of Washington",
+        "from": 2024,
+        "to": 2026
+      }
+    ],
+    "items": [
+      {
+        "id": "architects-center",
+        "work": "architects-center",
+        "year": 2017,
+        "draft": true,
+        "size": "m"
+      },
+      {
+        "id": "handloom-dwelling",
+        "work": "handloom-dwelling",
+        "year": 2019,
+        "draft": true,
+        "size": "l"
+      },
+      {
+        "id": "space-under-flyover",
+        "work": "space-under-flyover",
+        "year": 2020,
+        "draft": true,
+        "size": "l"
+      },
+      {
+        "id": "natural-healing",
+        "work": "natural-healing",
+        "size": "m"
+      },
+      {
+        "id": "sundar-bari",
+        "work": "sundar-bari",
+        "size": "s"
+      },
+      {
+        "id": "ida-interior",
+        "work": "ida-interior",
+        "size": "s"
+      },
+      {
+        "id": "lego-city",
+        "work": "lego-city",
+        "size": "l"
+      },
+      {
+        "id": "metal-roofing",
+        "work": "metal-roofing",
+        "year": 2021,
+        "draft": true,
+        "size": "m"
+      },
+      {
+        "id": "golf-hotel",
+        "work": "golf-hotel",
+        "year": 2021,
+        "draft": true,
+        "size": "m"
+      },
+      {
+        "id": "shakharia-residence",
+        "work": "shakharia-residence",
+        "year": 2022,
+        "draft": true,
+        "size": "m"
+      },
+      {
+        "id": "mazharul-residence",
+        "work": "mazharul-residence",
+        "year": 2022,
+        "draft": true,
+        "size": "s"
+      },
+      {
+        "id": "ari-office",
+        "work": "ari-office",
+        "year": 2022,
+        "draft": true,
+        "size": "s"
+      },
+      {
+        "id": "workshop-sessions",
+        "work": "workshop-sessions",
+        "year": 2022,
+        "draft": true,
+        "size": "m"
+      },
+      {
+        "id": "promising-teacher",
+        "title": "Promising Teacher of the Year",
+        "year": 2022,
+        "lines": [
+          "Tazkira and Golam Mustafa Award",
+          "Daffodil International University"
+        ],
+        "art": "award",
+        "url": "project.html?p=awards",
+        "size": "s"
+      },
+      {
+        "id": "gulshan-restaurant",
+        "work": "gulshan-restaurant",
+        "year": 2023,
+        "draft": true,
+        "size": "s"
+      },
+      {
+        "id": "hasan-residence",
+        "work": "hasan-residence",
+        "year": 2023,
+        "draft": true,
+        "size": "s"
+      },
+      {
+        "id": "parametric-screening",
+        "work": "parametric-screening",
+        "size": "m"
+      },
+      {
+        "id": "sentience",
+        "work": "sentience",
+        "size": "m"
+      },
+      {
+        "id": "kybele",
+        "work": "kybele",
+        "size": "l"
+      },
+      {
+        "id": "target2plan",
+        "work": "target2plan",
+        "size": "l"
+      },
+      {
+        "id": "grasshopper-collection",
+        "work": "grasshopper-collection",
+        "year": 2026,
+        "size": "m"
       }
     ]
   },
@@ -199,6 +489,14 @@
       "ida-interior": {
         "ink": {
           "weight": 0.5
+        }
+      }
+    },
+    "timeline": {
+      "default": {
+        "size": 1.12,
+        "ink": {
+          "weight": 1.3
         }
       }
     }

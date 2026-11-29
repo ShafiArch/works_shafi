@@ -1,12 +1,19 @@
-/* Cover animation editor: size, position and speed of each book's drawing, and
-   thickness and transparency of each ink (black lines, orange accent). Settings
-   are a default for all books plus optional values for single books, saved in
-   content/site.json under "covers". Changes stay in this browser until downloaded. */
+/* Cover animation editor: size, position and speed of each line drawing, and the
+   thickness and opacity of its two inks (lines and accent). The same drawings
+   appear in all three front page styles, each with its own settings, picked
+   with the switch at the top:
+     Bookshelf       the book covers        site.json covers.default, covers.books[id]
+     Contents cards  the card drawings      covers.contents.default, covers.contents.items[card id]
+     Timeline        the circle drawings    covers.timeline.default, covers.timeline.items[item id]
+   Each has a default for all, plus optional values for single items. Changes stay
+   in this browser until downloaded as a zip (assets/repo.js); the zip changes only
+   "covers" in content/site.json. */
 (function () {
   "use strict";
 
   var S = window.Site, esc = S.esc;
-  var DRAFT_KEY = "works-covers-draft-v1";
+  var DRAFT_KEY = "works-covers-draft-v2";
+  var STYLES = [["shelf", "Bookshelf"], ["contents", "Cards"], ["timeline", "Timeline"]];
 
   /* Every control: path in the settings, label, range in display units, and how
      display units map to stored values. */
@@ -17,11 +24,11 @@
     { group: "Drawing", path: "speed", label: "Speed", min: 0, max: 300, step: 5, unit: "%", def: 1, k: 100, hint: "0 holds a still frame." },
     { group: "Lines (ink)", path: "ink.weight", label: "Thickness", min: 20, max: 400, step: 5, unit: "%", def: 1, k: 100 },
     { group: "Lines (ink)", path: "ink.opacity", label: "Opacity", min: 0, max: 100, step: 1, unit: "%", def: 1, k: 100, hint: "100 is solid; lower is more transparent." },
-    { group: "Accent (orange)", path: "accent.weight", label: "Thickness", min: 20, max: 400, step: 5, unit: "%", def: 1, k: 100 },
-    { group: "Accent (orange)", path: "accent.opacity", label: "Opacity", min: 0, max: 100, step: 1, unit: "%", def: 1, k: 100 }
+    { group: "Accent", path: "accent.weight", label: "Thickness", min: 20, max: 400, step: 5, unit: "%", def: 1, k: 100 },
+    { group: "Accent", path: "accent.opacity", label: "Opacity", min: 0, max: 100, step: 1, unit: "%", def: 1, k: 100 }
   ];
 
-  var st = { site: null, liveCovers: null, covers: null, books: [], sel: "default", hist: [], future: [] };
+  var st = { site: null, works: [], liveCovers: null, covers: null, style: "shelf", items: { shelf: [], contents: [], timeline: [] }, sel: { shelf: "default", contents: "default", timeline: "default" }, hist: [], future: [] };
 
   function $(s, r) { return (r || document).querySelector(s); }
   function $$(s, r) { return [].slice.call((r || document).querySelectorAll(s)); }
@@ -37,36 +44,61 @@
     if (o) delete o[last];
     for (var i = ks.length - 1; i >= 0; i--) { var p = parents[i], c = p && p[ks[i]]; if (c && !Object.keys(c).length) delete p[ks[i]]; }
   }
-  /* tidy: drop empty objects and book entries */
-  function tidy(c) {
-    c = clone(c);
-    ["default"].concat(Object.keys(c.books || {}).map(function (k) { return "books." + k; })).forEach(function (path) {
-      var o = get(c, path); if (!o) return;
-      ["ink", "accent"].forEach(function (k) { if (o[k] && !Object.keys(o[k]).length) delete o[k]; });
-    });
-    Object.keys(c.books || {}).forEach(function (k) { if (!Object.keys(c.books[k]).length) delete c.books[k]; });
-    if (c.books && !Object.keys(c.books).length) delete c.books;
-    if (c["default"] && !Object.keys(c["default"]).length) delete c["default"];
+  function empty(o) { return !o || !Object.keys(o).length; }
+  /* the full covers object, normalised so every place has its parts */
+  function norm(c) {
+    c = clone(c || {});
+    c["default"] = c["default"] || {}; c.books = c.books || {};
+    ["contents", "timeline"].forEach(function (k) { c[k] = c[k] || {}; c[k]["default"] = c[k]["default"] || {}; c[k].items = c[k].items || {}; });
     return c;
   }
-  function target(sel) { return sel === "default" ? st.covers["default"] : (st.covers.books[sel] = st.covers.books[sel] || {}); }
-  function siteWith(covers) { var s = clone(st.site); var c = tidy(covers); if (Object.keys(c).length) s.covers = c; else delete s.covers; return s; }
-  function changed() { return pretty(siteWith(st.covers)) !== pretty(siteWith(st.liveCovers)); }
+  /* drop empty objects, so the saved file stays small */
+  function tidy(c) {
+    c = clone(c);
+    function tidyOne(o) { if (!o) return; ["ink", "accent"].forEach(function (k) { if (o[k] && empty(o[k])) delete o[k]; }); }
+    function tidyMap(m) { Object.keys(m || {}).forEach(function (k) { tidyOne(m[k]); if (empty(m[k])) delete m[k]; }); }
+    tidyOne(c["default"]); tidyMap(c.books);
+    if (empty(c["default"])) delete c["default"];
+    if (empty(c.books)) delete c.books;
+    ["contents", "timeline"].forEach(function (k) {
+      var p = c[k]; if (!p) return;
+      tidyOne(p["default"]); tidyMap(p.items);
+      if (empty(p["default"])) delete p["default"];
+      if (empty(p.items)) delete p.items;
+      if (empty(p)) delete c[k];
+    });
+    return c;
+  }
+  /* where the settings of a style live inside covers */
+  function place(style, c) {
+    c = c || st.covers;
+    return style === "shelf" ? { def: c["default"], items: c.books } : { def: c[style]["default"], items: c[style].items };
+  }
+  function target(sel) { var p = place(st.style); return sel === "default" ? p.def : (p.items[sel] = p.items[sel] || {}); }
+  function siteWith(covers) { var s = clone(st.site), c = tidy(covers); if (Object.keys(c).length) s.covers = c; else delete s.covers; return s; }
+  function changed() { return pretty(tidy(st.covers)) !== pretty(tidy(st.liveCovers)); }
+  function styleOf(id) { return S.coverStyle({ covers: tidy(st.covers) }, id, st.style); }
 
   /* ---------- load ---------- */
-  window.GH.read("content/site.json").then(function (t) { if (t == null) throw new Error("content/site.json not found"); return JSON.parse(t); }).then(function (site) {
-    if (site.repo) window.GH.setFallbackRepo(site.repo);
+  window.Repo.read("content/site.json").then(function (t) { if (t == null) throw new Error("content/site.json not found"); return JSON.parse(t); }).then(function (site) {
+    window.Repo.setName(site.repo);
     st.site = site;
-    st.liveCovers = { "default": {}, books: {} };
-    if (site.covers) { st.liveCovers["default"] = clone(site.covers["default"] || {}); st.liveCovers.books = clone(site.covers.books || {}); }
+    st.liveCovers = norm(site.covers);
     st.covers = clone(st.liveCovers);
     try {
       var d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
-      if (d && d.covers) { st.covers = { "default": d.covers["default"] || {}, books: d.covers.books || {} }; if (changed()) toast("Restored your unsaved cover changes"); }
+      if (d && d.covers) { st.covers = norm(d.covers); if (changed()) toast("Restored your unsaved cover changes"); }
     } catch (e) {}
+    var q = new URLSearchParams(location.search).get("front");
+    st.style = S.FRONTS.indexOf(q) > -1 ? q : S.liveFront(site);
     return S.loadSite(site);
   }).then(function (r) {
-    st.books = r.books.filter(function (it) { return it.shelf && it.shelf.art && window.Covers.has(it.shelf.art); });
+    var site = st.site, byId = {};
+    r.works.forEach(function (w) { byId[w.id] = w; });
+    st.items.shelf = r.books.filter(function (it) { return it.shelf && it.shelf.art && window.Covers.has(it.shelf.art); })
+      .map(function (it) { return { id: it.id, title: it.title, art: it.shelf.art, coverText: it.shelf.coverText || it.title, note: it.shelf.coverNote || it.subtitle || "", meta: [it.category, it.year].filter(Boolean).join(" · ") }; });
+    st.items.contents = ((site.contents || {}).cards || []).map(function (c, i) { return { id: c.id, title: c.title || c.id, art: window.Covers.has(c.art) ? c.art : "web", n: i + 1 }; });
+    st.items.timeline = window.Timeline ? window.Timeline.resolve(site, r.works).map(function (it, i) { return { id: it.id, title: it.title, art: window.Covers.has(it.art) ? it.art : "web", n: i + 1, year: it.year }; }) : [];
     buildTop(); drawStage(); drawSide(); status();
   }).catch(function (err) {
     $("[data-side]").innerHTML = '<p class="m-error">Could not load the site (' + esc(err.message) + "). Open this page from the published site or a local server.</p>";
@@ -83,11 +115,15 @@
     $("[data-undo]").disabled = !st.hist.length; $("[data-redo]").disabled = !st.future.length;
   }
   function snapshot() { st.hist.push(JSON.stringify(st.covers)); if (st.hist.length > 200) st.hist.shift(); st.future = []; }
-  function restore(json) { st.covers = JSON.parse(json); st.covers["default"] = st.covers["default"] || {}; st.covers.books = st.covers.books || {}; applyAll(); drawSide(); saveDraft(); }
+  function restore(json) { st.covers = norm(JSON.parse(json)); applyAll(); drawSide(); saveDraft(); }
 
   /* ---------- top bar ---------- */
   function buildTop() {
     var T = window.SITE_THEMES;
+    $("[data-styles]").innerHTML = STYLES.map(function (m) {
+      return '<button type="button" data-style="' + m[0] + '" title="' + S.FRONT_NAMES[m[0]] + '">' + m[1] + '<i class="l-live-dot" aria-hidden="true"></i></button>';
+    }).join("");
+    $$("[data-style]").forEach(function (b) { b.onclick = function () { st.style = b.dataset.style; history.replaceState(null, "", "?front=" + st.style); drawStage(); drawSide(); }; });
     $("[data-themes]").innerHTML = Object.keys(T.THEMES).map(function (k) {
       return '<button type="button" data-theme="' + k + '" aria-pressed="' + (k === T.current) + '">' + esc(T.THEMES[k]) + "</button>";
     }).join("");
@@ -105,77 +141,85 @@
       snapshot(); restore(JSON.stringify(st.liveCovers)); toast("Back to the published settings");
     };
     $("[data-download]").onclick = download;
-    $("[data-publish]").onclick = publishNow;
-    window.GH.button($("[data-gh]"));
     document.addEventListener("keydown", function (e) {
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z" || /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && document.activeElement.type !== "range") return;
       e.preventDefault(); $(e.shiftKey ? "[data-redo]" : "[data-undo]").click();
     });
   }
-
-  /* ---------- stage: every cover, live ---------- */
-  function coverHTML(it) {
-    var meta = [it.category, it.year].filter(Boolean).map(esc).join(" · ");
-    return '<span class="c-book"><span class="art-cover"><span class="ac-title">' + esc(it.shelf.coverText || it.title) + "</span>" +
-      '<canvas class="ac-canvas" data-art="' + attr(it.shelf.art) + '"></canvas>' +
-      '<span class="ac-foot"><span class="ac-desc">' + esc(it.shelf.coverNote || it.subtitle || "") + '</span><span class="ac-tag">' + meta + "</span></span></span></span>";
+  function markStyles() {
+    var live = S.liveFront(st.site);
+    $$("[data-style]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.style === st.style)); b.classList.toggle("is-live", b.dataset.style === live); });
   }
+
+  /* ---------- stage: every drawing of the chosen style, live ---------- */
+  function figHTML(it, big) {
+    if (st.style === "contents") return '<span class="c-ct' + (big ? " is-big" : "") + '"><span class="ct-fig"><span class="ct-block"></span><span class="ct-num">' + it.n + '.</span><canvas class="ct-canvas" data-art="' + attr(it.art) + '"></canvas></span></span>';
+    if (st.style === "timeline") return '<span class="c-tl' + (big ? " is-big" : "") + '"><span class="tl-dot"><canvas class="tl-canvas" data-art="' + attr(it.art) + '"></canvas></span></span>';
+    return '<span class="c-book"><span class="art-cover"><span class="ac-title">' + esc(it.coverText) + "</span>" +
+      '<canvas class="ac-canvas" data-art="' + attr(it.art) + '"></canvas>' +
+      '<span class="ac-foot"><span class="ac-desc">' + esc(it.note) + '</span><span class="ac-tag">' + esc(it.meta) + "</span></span></span></span>";
+  }
+  function hasOwn(id) { var o = place(st.style).items[id]; return !!o && Object.keys(tidy({ books: { x: o } }).books || {}).length > 0; }
   function drawStage() {
-    var stage = $("[data-stage]");
+    var stage = $("[data-stage]"), items = st.items[st.style], selId = st.sel[st.style];
     $$("canvas", stage).forEach(function (c) { window.Covers.unmount(c); });
-    var sel = st.books.filter(function (b) { return b.id === st.sel; })[0];
+    var sel = items.filter(function (b) { return b.id === selId; })[0];
+    var where = { shelf: "book covers", contents: "contents cards", timeline: "timeline circles" }[st.style];
     stage.innerHTML =
-      '<p class="c-hint">Every book on the shelf, animating as it will on the site. Click one to give it its own settings, or choose <strong>All books</strong> on the left to change the default. Use the theme buttons above to check each theme.</p>' +
-      '<div class="c-grid">' +
-      (sel ? '<div class="c-card is-big" data-id="' + attr(sel.id) + '">' + coverHTML(sel) + '<div class="c-big-info"><strong>' + esc(sel.title) + "</strong>Drawing: " + esc(sel.shelf.art) + ". This is the open book at a large size; the grid below shows the shelf size.</div></div>" : "") +
-      st.books.map(function (it) {
-        return '<button type="button" class="c-card' + (it.id === st.sel ? " is-sel" : "") + '" data-id="' + attr(it.id) + '">' + coverHTML(it) +
-          '<span class="c-name">' + esc(it.title) + (st.covers.books[it.id] && Object.keys(tidy({ books: { x: st.covers.books[it.id] } }).books || {}).length ? '<span class="c-own">own settings</span>' : "") + "</span>" +
-          '<span class="c-sub">' + esc(it.shelf.art) + "</span></button>";
-      }).join("") + "</div>";
+      '<p class="c-hint">Every drawing on the ' + where + ', animating as on the site. Click one to give it its own settings, or choose <strong>All</strong> on the left to change the default of this style. Use the theme buttons above to check each theme.</p>' +
+      '<div class="c-grid c-grid-' + st.style + '">' +
+      (sel ? '<div class="c-card is-big" data-id="' + attr(sel.id) + '">' + figHTML(sel, true) + '<div class="c-big-info"><strong>' + esc(sel.title) + "</strong>Drawing: " + esc(sel.art) + ". The selected drawing at a large size; the grid below shows the size on the site.</div></div>" : "") +
+      (items.length ? items.map(function (it) {
+        return '<button type="button" class="c-card' + (it.id === selId ? " is-sel" : "") + '" data-id="' + attr(it.id) + '">' + figHTML(it) +
+          '<span class="c-name">' + esc(it.title) + (hasOwn(it.id) ? '<span class="c-own">own settings</span>' : "") + "</span>" +
+          '<span class="c-sub">' + esc(it.art) + (it.year ? " · " + it.year : "") + "</span></button>";
+      }).join("") : '<p class="m-muted">Nothing with a drawing here yet.</p>') + "</div>";
     $$(".c-card", stage).forEach(function (card, i) {
-      var c = $("canvas", card), id = card.dataset.id, cs = S.coverStyle({ covers: tidy(st.covers) }, id);
+      var c = $("canvas", card), id = card.dataset.id, cs = styleOf(id);
       S.applyCoverBox(c, cs);
       window.Covers.mount(c, c.dataset.art, i, cs);
       window.Covers.activate(c);
       if (!card.classList.contains("is-big")) card.onclick = function () { select(id); };
     });
+    markStyles();
   }
   function applyAll() {
-    var covers = tidy(st.covers);
     $$(".c-card").forEach(function (card) {
-      var c = $("canvas", card), cs = S.coverStyle({ covers: covers }, card.dataset.id);
+      var c = $("canvas", card), cs = styleOf(card.dataset.id);
       S.applyCoverBox(c, cs);
       window.Covers.setStyle(c, cs);
     });
     $$(".c-card:not(.is-big)").forEach(function (card) {
-      var own = st.covers.books[card.dataset.id], has = own && Object.keys(tidy({ books: { x: own } }).books || {}).length;
-      var name = $(".c-name", card), tag = $(".c-own", name);
+      var has = hasOwn(card.dataset.id), name = $(".c-name", card), tag = $(".c-own", name);
       if (has && !tag) name.insertAdjacentHTML("beforeend", '<span class="c-own">own settings</span>');
       if (!has && tag) tag.remove();
     });
   }
-  function select(id) { st.sel = id; drawSide(); drawStage(); }
+  function select(id) { st.sel[st.style] = id; drawSide(); drawStage(); }
 
   /* ---------- side panel ---------- */
   function drawSide() {
-    var side = $("[data-side]"), isDef = st.sel === "default", book = st.books.filter(function (b) { return b.id === st.sel; })[0];
-    var own = isDef ? st.covers["default"] : st.covers.books[st.sel] || {};
-    var base = S.coverStyle({ covers: { "default": st.covers["default"] } }, "__none__");
+    var side = $("[data-side]"), selId = st.sel[st.style], isDef = selId === "default", items = st.items[st.style];
+    var item = items.filter(function (b) { return b.id === selId; })[0];
+    var p = place(st.style), own = isDef ? p.def : p.items[selId] || {};
+    var base = {}; ["size", "x", "y", "speed"].forEach(function (k) { if (p.def[k] !== undefined) base[k] = p.def[k]; });
+    base.ink = Object.assign({}, p.def.ink || {}); base.accent = Object.assign({}, p.def.accent || {});
     var groups = [];
     FIELDS.forEach(function (f) { if (groups.indexOf(f.group) < 0) groups.push(f.group); });
-    var accent = getComputedStyle(document.documentElement).getPropertyValue("--cover-accent").trim(), ink = getComputedStyle(document.documentElement).getPropertyValue("--cover-ink").trim();
+    var probe = document.querySelector(".c-card:not(.is-big) canvas") || document.documentElement, cs = getComputedStyle(probe);
+    var accent = cs.getPropertyValue("--cover-accent").trim(), ink = cs.getPropertyValue("--cover-ink").trim();
+    var name = S.FRONT_NAMES[st.style];
     side.innerHTML =
-      '<div class="l-sec"><div class="l-sec-head"><h2>Covers</h2><span class="m-muted">' + st.books.length + " books</span></div>" +
-      '<ol class="l-list"><li class="l-item' + (isDef ? " is-sel" : "") + '" data-pick="default"><span class="l-kind">All books</span><span class="l-what">Default for every cover</span></li>' +
-      st.books.map(function (it) {
-        var has = st.covers.books[it.id] && Object.keys(tidy({ books: { x: st.covers.books[it.id] } }).books || {}).length;
-        return '<li class="l-item' + (st.sel === it.id ? " is-sel" : "") + '" data-pick="' + attr(it.id) + '"><span class="l-kind">' + esc(it.shelf.art) + '</span><span class="l-what">' + esc(it.title) + "</span>" +
-          '<span class="l-w">' + (has ? "own" : "default") + "</span></li>";
-      }).join("") + "</ol></div>" +
-      '<div class="l-sec l-inspector"><div class="l-sec-head"><h2>' + (isDef ? "All books" : esc(book ? book.title : st.sel)) + "</h2>" +
+      '<div class="l-sec"><div class="l-sec-head"><h2>' + name + '</h2><span class="m-muted">' + items.length + (st.style === "shelf" ? " books" : st.style === "contents" ? " cards" : " items") + "</span></div>" +
+      '<ol class="l-list"><li class="l-item' + (isDef ? " is-sel" : "") + '" data-pick="default"><span class="l-kind">All</span><span class="l-what">Default for every drawing of this style</span></li>' +
+      items.map(function (it) {
+        return '<li class="l-item' + (selId === it.id ? " is-sel" : "") + '" data-pick="' + attr(it.id) + '"><span class="l-kind">' + esc(it.art) + '</span><span class="l-what">' + esc(it.title) + "</span>" +
+          '<span class="l-w">' + (hasOwn(it.id) ? "own" : "default") + "</span></li>";
+      }).join("") + "</ol>" +
+      '<p class="m-hint">Each front page style has its own settings, so a drawing can be small on a book and large in a circle. What is on each style is arranged in the <a href="layout.html?front=' + st.style + '">layout editor</a>.</p></div>' +
+      '<div class="l-sec l-inspector"><div class="l-sec-head"><h2>' + (isDef ? "All" : esc(item ? item.title : selId)) + "</h2>" +
       (isDef ? "" : '<button type="button" class="m-btn m-small" data-clear>Use the defaults</button>') + "</div>" +
-      '<p class="m-hint">' + (isDef ? "These apply to every cover unless a book has its own value." : "Change a value to give this book its own setting. The arrow beside a value returns it to the default.") + "</p>" +
+      '<p class="m-hint">' + (isDef ? "These apply to every drawing of the " + name.toLowerCase() + " unless one has its own value." : "Change a value to give this one its own setting. The arrow beside a value returns it to the default.") + "</p>" +
       groups.map(function (g) {
         var sw = g.indexOf("Accent") === 0 ? accent : g.indexOf("Lines") === 0 ? ink : "";
         return '<h3 class="l-h3">' + (sw ? '<span class="c-swatch" style="background:' + attr(sw) + '"></span>' : "") + esc(g) + "</h3>" +
@@ -192,16 +236,16 @@
 
     $$("[data-pick]", side).forEach(function (li) { li.onclick = function () { select(li.dataset.pick); }; });
     var clear = $("[data-clear]", side);
-    if (clear) clear.onclick = function () { snapshot(); delete st.covers.books[st.sel]; applyAll(); drawSide(); saveDraft(); };
+    if (clear) clear.onclick = function () { snapshot(); delete place(st.style).items[st.sel[st.style]]; applyAll(); drawSide(); saveDraft(); };
     var dragging = {};
     function put(path, display) {
       var f = FIELDS.filter(function (x) { return x.path === path; })[0];
       var n = Math.min(f.max, Math.max(f.min, parseFloat(display)));
       if (isNaN(n)) return;
-      set(target(st.sel), path, Math.round(n / f.k * 10000) / 10000);
+      set(target(st.sel[st.style]), path, Math.round(n / f.k * 10000) / 10000);
       $('[data-f="' + path + '"]', side).value = n; $('[data-n="' + path + '"]', side).value = n;
       var field = $('[data-f="' + path + '"]', side).closest(".c-field");
-      if (st.sel !== "default") field.classList.add("is-own");
+      if (st.sel[st.style] !== "default") field.classList.add("is-own");
       $('[data-reset="' + path + '"]', side).disabled = false;
       applyAll(); saveDraft();
     }
@@ -211,59 +255,31 @@
     });
     $$("[data-n]", side).forEach(function (n) { n.addEventListener("change", function () { snapshot(); put(n.dataset.n, n.value); markList(); }); });
     $$("[data-reset]", side).forEach(function (b) {
-      b.onclick = function () { snapshot(); del(target(st.sel), b.dataset.reset); applyAll(); drawSide(); saveDraft(); };
+      b.onclick = function () { snapshot(); del(target(st.sel[st.style]), b.dataset.reset); applyAll(); drawSide(); saveDraft(); };
     });
+    markStyles();
   }
   function markList() {
-    $$('.l-item[data-pick]:not([data-pick="default"])').forEach(function (li) {
-      var own = st.covers.books[li.dataset.pick], has = own && Object.keys(tidy({ books: { x: own } }).books || {}).length;
-      $(".l-w", li).textContent = has ? "own" : "default";
-    });
+    $$('.l-item[data-pick]:not([data-pick="default"])').forEach(function (li) { $(".l-w", li).textContent = hasOwn(li.dataset.pick) ? "own" : "default"; });
   }
 
-  /* ---------- download ---------- */
+  /* ---------- download: only "covers" in site.json changes ---------- */
   function download() {
     if (!changed()) { toast("Nothing has changed yet"); return; }
-    var text = pretty(siteWith(st.covers));
-    var entries = [
-      { name: "content/site.json", data: new TextEncoder().encode(text) },
-      { name: "UPLOAD-NOTES.txt", data: new TextEncoder().encode("Upload the content folder in this zip to the root of the repository (Add file, Upload files), then commit.\nIt replaces content/site.json; only the \"covers\" settings changed.\nIf the site manager has unsaved changes, download and upload those first, then reopen this tool.\n") }
-    ];
-    var d = new Date(), stamp = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
-    var a = document.createElement("a");
-    a.href = URL.createObjectURL(window.Zip.make(entries)); a.download = "works-covers-" + stamp + ".zip";
-    document.body.appendChild(a); a.click(); a.remove();
-    toast("Downloaded. Upload the content folder on GitHub, then commit.");
+    window.Repo.save({
+      tool: "covers", title: "Cover animation settings",
+      json: [{ path: "content/site.json", base: st.site, mine: siteWith(st.covers), why: "Cover animation settings only" }],
+      done: function (res) {
+        var site = res.json["content/site.json"];
+        if (site) { st.site = clone(site); st.liveCovers = norm(site.covers); st.covers = clone(st.liveCovers); }
+        saveDraft(); drawSide();
+      }
+    });
   }
 
   function toast(msg) {
     var t = document.createElement("div"); t.className = "m-toast"; t.textContent = msg; document.body.appendChild(t);
     setTimeout(function () { t.classList.add("out"); }, 3400); setTimeout(function () { t.remove(); }, 4000);
-  }
-
-  /* this tool owns only "covers" in site.json; everything else is kept as it is on GitHub */
-  function publishNow() {
-    if (!changed()) { toast("Nothing has changed yet"); return; }
-    var mine = tidy(st.covers), merged = null;
-    window.GH.publish({
-      title: "Publish cover settings",
-      message: "Cover animation settings",
-      build: function () {
-        return window.GH.read("content/site.json").then(function (t) {
-          var remote = JSON.parse(t), plan = { files: [], conflicts: [], notes: [] };
-          var was = tidy({ "default": (remote.covers || {})["default"] || {}, books: (remote.covers || {}).books || {} });
-          if (pretty(was) !== pretty(tidy(st.liveCovers))) plan.conflicts.push("The cover settings in content/site.json were changed on GitHub");
-          merged = remote;
-          if (Object.keys(mine).length) merged.covers = mine; else delete merged.covers;
-          if (pretty(merged) !== t) plan.files.push({ path: "content/site.json", text: pretty(merged), why: "Cover settings only" });
-          return plan;
-        });
-      },
-      done: function () {
-        st.site = merged; st.liveCovers = { "default": clone(mine["default"] || {}), books: clone(mine.books || {}) };
-        saveDraft();
-      }
-    });
   }
 
   window.CoverEditor = { state: st, select: select };

@@ -1,0 +1,46 @@
+{
+  "title": "Golf Hotel at Patenga",
+  "subtitle": "The BIM model and construction documents of a seven storey hotel",
+  "category": "Professional",
+  "shelf": {
+    "art": "hotel",
+    "tone": "light",
+    "spine": "Golf Hotel"
+  },
+  "meta": [
+    [
+      "Client",
+      "Bangladesh Air Force"
+    ],
+    [
+      "Architect",
+      "Syed Abu Sufian Kushol"
+    ],
+    [
+      "My part",
+      "BIM model in ArchiCAD, construction documents, renders in Enscape"
+    ],
+    [
+      "Site",
+      "Patenga, Chattogram"
+    ]
+  ],
+  "intro": "The scope brought Building Information Modeling into the project and produced its detailed construction documents. One coordinated ArchiCAD model kept every design and technical discipline consistent, and renders made in Enscape supported the client presentations.\n\nAcross seven floors of repeated rooms, the model generated hundreds of drawings, from elevations and sections to room layouts, and kept them in step through every change: faster documentation, fewer errors, clearer coordination through construction.",
+  "blocks": [
+    {
+      "type": "gallery",
+      "columns": 2,
+      "joined": true,
+      "items": [
+        {
+          "src": "01.webp",
+          "alt": "Ground floor plan, a perspective section and the details of a single unit"
+        },
+        {
+          "src": "02.webp",
+          "alt": "Section and front elevation"
+        }
+      ]
+    }
+  ]
+}

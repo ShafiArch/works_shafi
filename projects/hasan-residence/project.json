@@ -1,0 +1,28 @@
+{
+  "title": "Hasan Residence",
+  "subtitle": "A one storied brick house in Tangail",
+  "category": "Residential",
+  "shelf": {
+    "art": "courtyard",
+    "tone": "mid",
+    "spine": "Hasan Residence"
+  },
+  "meta": [
+    [
+      "Site",
+      "Tangail, Bangladesh"
+    ],
+    [
+      "Material",
+      "Locally sourced exposed brick"
+    ]
+  ],
+  "intro": "A low house that keeps the rural character of Tangail. Locally sourced exposed brick is both its structure and its finish, celebrating texture, warmth and craftsmanship.\n\nThe rooms gather around a living and dining core between two courts, with verandas, a service entry, and the old trees of the site kept close.",
+  "blocks": [
+    {
+      "type": "image",
+      "src": "01.webp",
+      "alt": "Ground floor plan among the trees, with views of the house"
+    }
+  ]
+}

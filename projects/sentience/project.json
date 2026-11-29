@@ -1,0 +1,71 @@
+{
+  "title": "Sentience: Your Personal Money Agent",
+  "subtitle": "A watching eye that prices a purchase in hours of work",
+  "year": "2025",
+  "category": "Fabrication",
+  "shelf": {
+    "art": "sentience",
+    "tone": "dark",
+    "spine": "Sentience"
+  },
+  "meta": [
+    [
+      "Type",
+      "Individual project, MS year 1, quarter 2"
+    ],
+    [
+      "Studio instructor",
+      "Afroditi Psarra"
+    ],
+    [
+      "Electronics",
+      "Arduino Uno, GC9A01 round screen, light sensor, vibration motor"
+    ],
+    [
+      "Made with",
+      "A 3D printed Voronoi shell"
+    ]
+  ],
+  "intro": "Shaped like an eyeball, the agent stands for the ever watchful financial institutions that already hold our most personal data: every transaction, purchase and debt. The speculative object makes that surveillance visible. The unblinking eye stares back, and every interaction confirms that its user is watched, sorted and controlled.\n\nIt imagines a future where money loses even its last reference. Insert a card and the screen shows no balance, only the labour a purchase will cost, in hours, days or weeks of work. Money is gone, replaced by a direct exchange of human effort.",
+  "blocks": [
+    {
+      "type": "gallery",
+      "columns": 2,
+      "joined": true,
+      "items": [
+        {
+          "src": "01.webp",
+          "alt": "The money agent, its exploded axonometric and the exhibition"
+        },
+        {
+          "src": "02.webp",
+          "alt": "Inside the eye, the schematic and the circuit"
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "heading": "How it works",
+      "body": "An Arduino Uno reads a light sensor. When a hand or a card covers it, a motor pulses and the round screen scrolls one of 25 stored messages, such as *23 years of work due*, word by word. With nothing in front of it, the eye repeats its name: *Your Personal Money Agent*."
+    },
+    {
+      "type": "image",
+      "src": "03.webp",
+      "alt": "The Arduino code and its overview",
+      "layout": {
+        "width": "half",
+        "align": "center"
+      }
+    },
+    {
+      "type": "links",
+      "heading": "More",
+      "items": [
+        {
+          "label": "Fabrication Works, the website",
+          "url": "https://shafiarch.github.io/works_fabrications/"
+        }
+      ]
+    }
+  ]
+}

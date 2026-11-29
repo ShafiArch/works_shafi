@@ -1,0 +1,24 @@
+{
+  "title": "ARI Office Interior",
+  "subtitle": "A compact office for formal and informal work",
+  "category": "Interior",
+  "shelf": {
+    "art": "office",
+    "tone": "light",
+    "spine": "ARI Office"
+  },
+  "meta": [
+    [
+      "Program",
+      "Desks, meeting and presentation zones, a printer corner and a tea station"
+    ]
+  ],
+  "intro": "The office holds both formal and informal work in a compact space, with zones for desks, meetings and presentations, a printer corner, a tea station, a projector and a screen.\n\nLarge windows bring daylight deep into the room and cut the need for artificial light by day, and the lighting layout was revised for task visibility with a clean, minimal look: a flexible room for collaboration, focus and comfort.",
+  "blocks": [
+    {
+      "type": "image",
+      "src": "01.webp",
+      "alt": "Office plan and interior view"
+    }
+  ]
+}

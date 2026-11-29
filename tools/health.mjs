@@ -2,10 +2,12 @@
 /* Site health check. Runs on GitHub (.github/workflows/health.yml) after every
    commit and every Monday; also runs locally:  node tools/health.mjs [--offline]
 
-   Errors (the site is or will be broken): unreadable JSON, works, shelf or
-   contents card entries pointing at nothing, missing images, unknown block types or cover
-   drawings, pages loading different script versions, repository near its size limit.
-   Warnings (worth fixing): dead external links, heavy images, long dashes.
+   Errors (the site is or will be broken): unreadable JSON, works, shelf, contents
+   card or timeline entries pointing at nothing, missing images, unknown block types
+   or cover drawings, an unknown front page style, pages loading different script
+   versions, repository near its size limit.
+   Warnings (worth fixing): dead external links, heavy images, long dashes, images
+   without their light copy, timeline years still marked to confirm on a live timeline.
 
    Writes a Markdown report (--report file), and on GitHub sets the output
    "status" to ok, warnings or errors. Exit code 1 when there are errors. */
@@ -73,9 +75,11 @@ if (site) {
     const hidden = (works || []).filter((e) => e && e.hidden).map((e) => e.project || e.id);
     site.carousel.filter((id) => hidden.includes(id)).forEach((id) => warnings.push(`\`${id}\` is on the shelf but hidden, so it does not show.`));
   }
-  if (site.front && site.front !== "shelf" && site.front !== "contents") errors.push(`\`front\` in \`content/site.json\` is \`${site.front}\`; use \`shelf\` or \`contents\`.`);
+  const FRONTS = ["shelf", "contents", "timeline"];
+  if (site.front && !FRONTS.includes(site.front)) errors.push(`\`front\` in \`content/site.json\` is \`${site.front}\`; use \`shelf\`, \`contents\` or \`timeline\`.`);
+  notes.push(`Front page style: ${site.front || "shelf"}.`);
   const cards = (site.contents && site.contents.cards) || [];
-  if (site.front === "contents" && !cards.length) errors.push("The front page is set to contents, but there are no cards. Add them in the site manager, Front page.");
+  if (site.front === "contents" && !cards.length) errors.push("The front page is set to contents, but there are no cards. Add them in the layout editor, Contents cards.");
   const cardIds = new Set();
   cards.forEach((c, i) => {
     const where = `contents card ${i + 1} (\`${c.title || c.id}\`)`;
@@ -86,11 +90,37 @@ if (site) {
     (c.works || []).forEach((id) => { if (!ids.has(id)) errors.push(`${where} opens \`${id}\`, which is not in the works list.`); });
     if (c.url) { if (!isURL(c.url)) errors.push(`${where} has a web address that does not start with https://.`); else links.push([c.url, where]); }
   });
+  /* the timeline */
+  const tl = site.timeline || {};
+  const items = Array.isArray(tl.items) ? tl.items : [];
+  if (site.front === "timeline" && !items.length) errors.push("The front page is set to the timeline, but it has no items. Add them in the layout editor, Timeline.");
+  const itemIds = new Set();
+  items.forEach((it, i) => {
+    const where = `timeline item ${i + 1} (\`${it.title || it.work || it.id}\`)`;
+    if (it.id) { if (itemIds.has(it.id)) warnings.push(`Two timeline items share the id \`${it.id}\`; their cover settings are shared.`); itemIds.add(it.id); }
+    if (it.work && !ids.has(it.work)) errors.push(`${where} points at \`${it.work}\`, which is not in the works list. It is skipped.`);
+    if (it.art && !ART.has(it.art)) errors.push(`${where} asks for the drawing \`${it.art}\`, which does not exist.`);
+    if (it.year !== undefined && !/^\d{4}$/.test(String(it.year))) errors.push(`${where} has the year \`${it.year}\`; use four digits, such as 2021.`);
+    if (it.url) { if (!isURL(it.url) && !/\.html/.test(it.url)) errors.push(`${where} has a web address that does not start with https://.`); else if (isURL(it.url)) links.push([it.url, where]); }
+    if (it.size && !["s", "m", "l"].includes(it.size)) warnings.push(`${where} has the size \`${it.size}\`; use s, m or l.`);
+  });
+  (tl.phases || []).forEach((ph, i) => {
+    if (!/^\d{4}$/.test(String(ph.from))) errors.push(`Timeline phase ${i + 1} (\`${ph.label || ""}\`) needs a four digit \`from\` year.`);
+  });
+  const drafts = items.filter((it) => it.draft).length + (tl.phases || []).filter((p) => p.draft).length;
+  if (drafts) (site.front === "timeline" ? warnings : notes).push(`${drafts} timeline year${drafts === 1 ? " is" : "s are"} marked to confirm (\`"draft": true\`). Check them in the layout editor, Timeline, and untick the mark.`);
+
   (site.nav || []).forEach((n, i) => {
     if (!n.label || !n.href) errors.push(`Top bar link ${i + 1} needs both a label and an address.`);
     else if (isURL(n.href)) links.push([n.href, `the top bar link \`${n.label}\``]);
   });
-  if (site.covers && site.covers.books) Object.keys(site.covers.books).forEach((id) => { if (!ids.has(id)) warnings.push(`Cover settings exist for \`${id}\`, which is not in the works list (harmless; remove them in the cover tool if it is gone for good).`); });
+  const cv = site.covers || {};
+  if (cv.books) Object.keys(cv.books).forEach((id) => { if (!ids.has(id)) warnings.push(`Cover settings exist for \`${id}\`, which is not in the works list (harmless; remove them in the cover tool if it is gone for good).`); });
+  if (cv.contents && cv.contents.items) Object.keys(cv.contents.items).forEach((id) => { if (!cardIds.has(id)) notes.push(`Card cover settings exist for \`${id}\`, which is not a card any more (harmless).`); });
+  if (cv.timeline && cv.timeline.items) {
+    const tlIds = new Set(items.map((it) => it.id || it.work));
+    Object.keys(cv.timeline.items).forEach((id) => { if (!tlIds.has(id)) notes.push(`Timeline cover settings exist for \`${id}\`, which is not on the timeline any more (harmless).`); });
+  }
 }
 
 /* ---------- projects ---------- */
@@ -116,6 +146,21 @@ for (const slug of projDirs) {
   });
 }
 
+/* ---------- light copies of project images (tools/images.py copies) ---------- */
+let copies = {};
+try { copies = JSON.parse(fs.readFileSync(path.join(ROOT, "content/web-copies.json"), "utf8")).files || {}; } catch (e) { copies = {}; }
+const noCopy = [];
+for (const slug of projDirs) {
+  if (slug.startsWith("_")) continue;
+  const dir = path.join(ROOT, "projects", slug);
+  for (const n of fs.readdirSync(dir)) {
+    if (!/\.(webp|jpe?g|png)$/i.test(n) || n === "cover.webp") continue;
+    const key = `projects/${slug}/${n}`, c = copies[key];
+    if (!c || !exists(c.copy) || c.bytes !== fs.statSync(path.join(dir, n)).size) noCopy.push(key);
+  }
+}
+if (noCopy.length) warnings.push(`${noCopy.length} project image${noCopy.length === 1 ? " has" : "s have"} no up to date light copy (${noCopy.slice(0, 6).map((x) => "`" + x + "`").join(", ")}${noCopy.length > 6 ? ", ..." : ""}). The page shows the full file meanwhile. The site upkeep workflow makes the copies after the next push, or run \`python3 tools/images.py copies\`.`);
+
 /* ---------- files: sizes, dashes, versions ---------- */
 const files = walk(ROOT);
 const total = files.reduce((n, f) => n + f.size, 0);
@@ -123,7 +168,7 @@ const MB = (n) => (n / 1048576).toFixed(1) + " MB";
 if (total > 900 * 1048576) errors.push(`The repository is ${MB(total)}. GitHub Pages stops at 1 GB; move originals out and keep web-size images only.`);
 else if (total > 700 * 1048576) warnings.push(`The repository is ${MB(total)}, nearing the 1 GB GitHub Pages limit.`);
 notes.push(`Repository size: ${MB(total)} of the 1 GB GitHub Pages limit.`);
-files.filter((f) => /\.(webp|jpe?g|png|gif|avif)$/i.test(f.path) && !f.path.startsWith("_archive/") && f.size > 1.5 * 1048576)
+files.filter((f) => /\.(webp|jpe?g|png|gif|avif)$/i.test(f.path) && !f.path.startsWith("_archive/") && !/\/w\//.test(f.path) && f.size > 1.5 * 1048576)
   .forEach((f) => warnings.push(`\`${f.path}\` is ${MB(f.size)}. Web images load faster under about 1 MB (export at 2400 to 3000 px).`));
 files.filter((f) => f.size > 50 * 1048576).forEach((f) => errors.push(`\`${f.path}\` is ${MB(f.size)}; GitHub refuses files over 100 MB and warns above 50 MB.`));
 
