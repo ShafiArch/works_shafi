@@ -10,9 +10,11 @@ Plain HTML, CSS and JavaScript on GitHub Pages. No build step, no framework, no 
 | `layout.html` | The layout editor: arrange each of the three front page styles, and the project pages. Not linked from the site. |
 | `covers.html` | The cover animation editor: the line drawings, for each front page style. Not linked from the site. |
 | `book.html` | The book effect editor, for the bookshelf. Not linked from the site. |
+| `texts.html` | The text editor: every text on the site in one place (section 3). |
+| `logos/` | The logos in the timeline circles, one file per item or work (`logos/kybele.svg`). Replace one with your own design under the same name; see `logos/README.md`. `content/logos.json` lists them (written for you). |
 | `content/site.json` | Name, top bar links, `works` (everything, in work list order), `carousel` (the books on the shelf), `contents` (the cards), `timeline`, cover and book settings, footer text. |
 | `projects/<folder>/project.json` | One project: title, subtitle, year, category, facts, introduction and the content blocks. |
-| `projects/<folder>/*.webp` | That project's pages, `01.webp`, `02.webp` and on. The `w/` folder beside them holds the light copies the pages show (made for you, see section 11). |
+| `projects/<folder>/*.webp` | That project's pages, `01.webp`, `02.webp` and on. The `w/` folder beside them holds the light copies the pages show (made for you, see section 12). |
 | `projects/_template/project.json` | A copy-ready example that uses every block type. It is not on the site. |
 | `themes/themes.js`, `themes/*.css` | Which theme is live, the list of themes, and one file per theme. |
 | `assets/` | The code: `front.js` picks the front page style, `shelf.js`, `contents.js` and `timeline.js` draw the three styles, `project.js` the project pages, `covers.js` the drawings, `site.css` the layout and motion. The tools: `manage.js`, `layout.js`, `covers-editor.js`, `book-editor.js`, and `repo.js` (reading GitHub, and saving: the commit issue or the zip). |
@@ -47,12 +49,23 @@ When you remove a project in the site manager, **Commit on GitHub** also deletes
 
 After every commit, every Monday morning, and by hand (the **Site upkeep** workflow in the repository's **Actions** tab, *Run workflow*), GitHub:
 
-* makes the light copy of every new or replaced project image (section 11) and commits it under your name, and
-* checks the whole site: JSON files the site cannot read; works, shelf, cards, timeline items or timeline groups pointing at missing works; timeline years that are neither a year nor a range such as 2024-25; images referenced but not uploaded; unknown block types or drawings; an unknown front page style; pages loading different script versions; dead links (weekly); heavy images; images without their light copy; long dashes; and timeline years still marked to confirm when the timeline is the live front page.
+* makes the light copy of every new or replaced project image (section 12), lists the files in the `logos` folder for the timeline, and commits that under your name, and
+* checks the whole site: JSON files the site cannot read; works, shelf, cards, timeline items or timeline groups pointing at missing works; timeline years that are neither a year nor a range such as 2024-25; images referenced but not uploaded; logo files missing or not yet listed; colours that are not colours; unknown block types or drawings; an unknown front page style; pages loading different script versions; dead links (weekly); heavy images; images without their light copy; long dashes; and timeline years still marked to confirm when the timeline is the live front page.
 
 When it finds errors (or, on the weekly run, warnings) it opens an issue labelled **site-health**, and GitHub emails you. Fix the problem, and the next clear check closes the issue by itself. Run it on your computer with `node tools/health.mjs` (add `--offline` to skip the links).
 
-## 3. The site manager
+## 3. The text editor (change texts quickly)
+
+Open **https://shafiarch.github.io/works_shafi/texts.html** (also linked from every tool's top bar as *Texts*). Every text on the site is here as a plain field; nothing else can change, so it is the quick way for everyday edits.
+
+* **Left:** the parts of the site. *Site* (name, tagline, footer text, top bar labels), *Timeline* (title and line, the All projects button and page, and each item's title, year and lines), *Contents cards*, *Websites* (title, description, category and year of works that open another site), then **each project** (title, description, category, year, introduction, facts, buttons, and the headings, text, quotes and captions of its blocks). On a phone the parts are a menu at the top.
+* **Find a text** (top) searches every field at once; click a result's heading to open that part.
+* A changed field is marked in orange, with **Undo** beside it; the left shows how many texts changed in each part. **Undo all** goes back to the published texts. Your changes stay in the browser until you save.
+* **Save changes** saves as in section 2. *Commit on GitHub* suits text changes best: press it, then **Create** on GitHub, and the site shows the new text a minute or two later.
+* Empty timeline titles and lines use the work's own; *Open the page* shows the part on the site.
+* Long dashes are flagged as you type (the writing rule).
+
+## 4. The site manager
 
 Open **https://shafiarch.github.io/works_shafi/manage.html**. It reads the site as it is on GitHub, lets you change it, and saves it with a commit on GitHub or a zip (section 2).
 
@@ -73,7 +86,7 @@ Open **https://shafiarch.github.io/works_shafi/manage.html**. It reads the site 
 
 Images added in the manager live only in that browser tab until you save them (with the zip), so save before closing it.
 
-## 4. The layout editor
+## 5. The layout editor
 
 Open **https://shafiarch.github.io/works_shafi/layout.html** (or press *Arrange* or *Layout* in the site manager). It opens on a choice of what to arrange: the three front page styles, each with a small picture and *Front page now* on the live one, and the project pages. The switch at the top moves between **Bookshelf**, **Cards**, **Timeline** and **Project pages** at any time (a dot marks the live style).
 
@@ -83,7 +96,8 @@ The right side is the real page; the buttons above it show it as Desktop, Laptop
 * **Contents cards:** the heading; cards in a row (Auto, or 4 to 8 on wide screens; tablets show four and phones two); where the numbers sit (alternate, all at the top, all at the bottom); the drafting grid on or off. The cards: drag to reorder, add, duplicate, delete; for the selected card its title, drawing, up to three lines, and what it opens: tick one work to open it directly, several to open a page of their own cards (`index.html?group=<card id>`), or fill a web address. A card with nothing to open and no lines shows *In preparation*.
 * **Timeline** (the front page now): after the project steps infographic, a few highlights on a time bar, and a button, top right, to **All projects**, every work by year. *Preview* at the top switches the preview between the front page and All projects.
   * *Page:* the title and the line under it; the order (**As listed**, the order you arrange; or newest or oldest first by year); most items in a row (Auto keeps seven in one row on a wide screen, even rows on smaller screens, two on a phone); the heading for items without a year (empty shows none); the All projects button and its text.
-  * *Front page items:* drag them or use the arrows. Add a work, **a group** (several works behind one circle, such as Grad Works: it opens its own timeline of those works), **a link** (any web address, such as the Flipbook) or a milestone. For the selected item: what it opens (one work, a group with its works ticked, a web address, or nothing), title, year, up to three lines, drawing, the circle (small, medium, large) and the line down from the bar, in pixels with the slider (0 to 600) or *Auto*, which staggers the items. Hide, duplicate or delete it.
+  * *Front page items:* drag them or use the arrows. Add a work, **a group** (several works behind one circle, such as Graduate Studies: it opens its own timeline of those works), **a link** (any web address, such as the Flipbook) or a milestone. For the selected item: what it opens (one work, a group with its works ticked, a web address, or nothing), title, year, up to three lines, drawing, the circle (extra small, small, medium, large, extra large), its **logo** (automatic, or any file in the logos folder; *Download the drawing as SVG* gives a start for a design of your own) and the line down from the bar, in pixels with the slider (0 to 600) or *Auto*, which staggers the items. Hide, duplicate or delete it.
+  * *Circles* (for every circle): **Filled** or **Outline** (a ring, the logo in the ring's colour); the **colour** (Accent, a swatch, or any colour with the last swatch); **inside the circles**, the logos from the `logos` folder or the animated drawings; and **logo colours**, *Match the circle* (each logo used as a stencil: white in a filled circle, the ring's colour in an outline) or *As designed* (the file's own colours).
   * *Years* are written as a year, `2021`, or a range with a hyphen, `2024-25` or `2014-2020`. An item for one work uses the work's year when its own is empty.
   * *All projects:* its title and line, newest or oldest first, the heading for works without a year, and the works left out (Awards by default). Every other work shows, with its own year, drawing and description.
   * *Phases* (optional) are written in the bar over the years they span: a label, from and to. Without phases the bar is a thin line.
@@ -92,11 +106,12 @@ The right side is the real page; the buttons above it show it as Desktop, Laptop
   * *Blocks:* drag to reorder, add new blocks after the selected one, duplicate, hide or delete, and edit each block's text, captions and image files.
   * *Layout of a block,* all from fixed choices so a page cannot break: width (Full, Wide, Two thirds, Half, Third), row (a new row, or beside the block before when the widths fit), position in the row, vertical alignment, space above; images: original shape or cropped, with the part to keep in view; galleries: **Separate** or **Joined, as a spread** (two pages side by side with no gap, like the book; on phones they stack); text: heading beside or above, size, paragraph alignment.
   * *What adapts by itself:* on half screens and tablets, Third becomes Half and anything wider becomes Full; on phones every block is full width and stacked. These rules are in `assets/site.css`, so content can never override them.
+* **For every style** (at the end of each front page panel): the **accent colour**, one per theme. Pick Trace, Night or Clay (the preview switches to it), then a swatch, or any colour with the last swatch; *Back to the theme's own* undoes it. The accent colours the timeline, links and the live part of each drawing on every page. Also the Work list button.
 * **Undo and redo** with the arrows or Ctrl+Z / Ctrl+Shift+Z. *Revert* goes back to the published version of the style or project you are on. **Save changes** saves as in section 2.
 
 In `project.json` the layout is stored as a `layout` object on each block, for example `"layout": { "width": "half", "beside": true }`; a spread is `{ "type": "gallery", "columns": 2, "joined": true, "items": [...] }`.
 
-## 5. The cover animation editor
+## 6. The cover animation editor
 
 Open **https://shafiarch.github.io/works_shafi/covers.html**. The same line drawings appear in all three front page styles, each with its own settings: pick **Bookshelf** (the book covers), **Cards** (the contents cards) or **Timeline** (the circles) at the top. It shows every drawing of that style, animating as on the site, plus a large view of the selected one. The theme buttons let you check each theme.
 
@@ -105,11 +120,11 @@ Open **https://shafiarch.github.io/works_shafi/covers.html**. The same line draw
 * **Drawing:** *Size* (40 to 200 percent), *Move left or right* and *Move up or down* (in percent of the box width), *Speed* (0 holds a still frame, 100 is normal, up to 300).
 * **Lines (ink)** and **Accent**, each on its own: *Thickness* (20 to 400 percent) and *Opacity*.
 * Undo and redo, *Revert all*, and **Save changes**: only the `covers` part of `content/site.json` changes.
-* The timeline circles hold small outline drawings (size 0.62 of the circle's drawing box, thin lines); the list shows the front page items, then the works that are only in All projects.
+* The timeline circles show the logos from the `logos` folder (or, if you choose, small outline drawings); size and position apply to both, speed and lines to the drawings only. The list shows the front page items, then the works that are only in All projects.
 
 In `content/site.json` the settings look like `"covers": { "default": {...}, "books": { "lego-city": { "size": 1.3 } }, "contents": { "default": {...}, "items": {...} }, "timeline": { "default": { "size": 0.62, "ink": { "weight": 0.9 } }, "items": {...} } }`.
 
-## 6. The book effect editor
+## 7. The book effect editor
 
 Open **https://shafiarch.github.io/works_shafi/book.html**. It shapes the books of the **Bookshelf** front page. The right side is the real bookshelf, even while another style is the live front page (a note says so); click books in it to see them turn, and use the screen size and theme buttons to check each case.
 
@@ -117,22 +132,22 @@ Open **https://shafiarch.github.io/works_shafi/book.html**. It shapes the books 
 * **Opening:** *Turn of the open book* and *Perspective*. **Surface:** *Spine edge fillet*, *Rounded spine*, *Cover crease*, *Floor shadow*, *Corner rounding*. **Proportion and motion:** *Spine width*, *Cover width*, *Space between books*, *Lift on hover*, *Turning time*.
 * Each value has an arrow that returns it to the designed value. Undo and redo, *Revert*, and **Save changes** (only the `book` part of `content/site.json` changes).
 
-## 7. Add a project by hand
+## 8. Add a project by hand
 
 1. Make a folder in `projects/`, lowercase with hyphens, for example `projects/seattle-library/`.
-2. Put the pages in it as `01.webp`, `02.webp` and on (see section 11 for exporting from Photoshop). A double page spread is easiest cut into its two pages; show them again as a joined gallery.
+2. Put the pages in it as `01.webp`, `02.webp` and on (see section 12 for exporting from Photoshop). A double page spread is easiest cut into its two pages; show them again as a joined gallery.
 3. Copy `projects/_template/project.json` into the folder and edit it. Delete any blocks you do not need.
 4. Add one line to the `works` list in `content/site.json`, where you want it in the work list: `{ "project": "seattle-library" },`. Add the folder name to `carousel` for a book on the shelf. It shows in the timeline's All projects by itself (at its `year`); for the timeline's front page add an item to `timeline.items` (`{ "id": "seattle-library", "work": "seattle-library" }`) or put it in a group's `works`. The site manager and the layout editor do all of this for you.
 5. Commit. The upkeep workflow makes the light copies a minute later.
 
-## 8. Remove, hide or reorder
+## 9. Remove, hide or reorder
 
 * **Reorder:** the order of `works` is the work list order (and the previous / next links on project pages). The shelf, cards and timeline have their own order, set in the layout editor.
 * **Hide for now:** `"hidden": true` on the line in `works`. The folder stays; the work disappears from every front page and the work list.
 * **Remove for good:** remove it in the site manager (it also leaves the shelf, cards, timeline and groups). *Commit on GitHub* deletes the folder too; with the zip, delete the folder on GitHub by hand.
 * A line that points to a missing folder is skipped quietly, so the site never breaks.
 
-## 9. Change what is inside a project
+## 10. Change what is inside a project
 
 Everything below the introduction is the `blocks` list in that project's `project.json`, drawn top to bottom. Any block can take `"hidden": true`.
 
@@ -162,7 +177,7 @@ The `shelf` part of `project.json` controls the book:
 | `spineColor`, `spineInk` | A fixed spine colour for this one book (any CSS colour). |
 | `coverText`, `coverNote` | Text for the cover. |
 
-## 10. Put another website or repository on the site
+## 11. Put another website or repository on the site
 
 An entry in `works` does not have to be a project folder. Give it an `id` and a `type` (`website` or `repository`):
 
@@ -183,7 +198,7 @@ An entry in `works` does not have to be a project folder. Give it an `id` and a 
 * `"open": "tab"` opens the site in a new tab. `"open": "embed"` shows it inside the portfolio with a header and a back link.
 * **A project kept in another repository:** if that repository publishes a folder with a `project.json` on GitHub Pages, use its address as the project: `{ "project": "https://shafiarch.github.io/Another_Repo/my-project/" }`.
 
-## 11. Images
+## 12. Images
 
 The web wants WebP or JPG, not PSD. Either export from Photoshop (File, Export, Export As, WebP or JPG, about 3000 to 5000 px on the long edge), or let the tool do it:
 
@@ -198,9 +213,9 @@ python tools/images.py copies
 * `cover` crops a portrait cover image.
 * **Light copies:** `copies` makes `projects/<folder>/w/<name>.webp`, at most 2000 px wide, for every page, and lists them in `content/web-copies.json`. The pages show the light copy, so they load quickly on phones; clicking a page opens it full screen, and clicking again loads the full file to read the fine print. You never need to run it yourself: the upkeep workflow does it after every commit. A page without a copy simply shows the full file.
 
-## 12. Themes
+## 13. Themes
 
-Each theme is one file in `themes/`. They define the same tokens (`--bg`, `--ink`, `--ink-2`, `--rule`, `--accent`, the typefaces, and `--tone-*-bg` / `--tone-*-ink` for the four spine tones). All three use Archivo throughout. Included:
+Each theme is one file in `themes/`. They define the same tokens (`--bg`, `--ink`, `--ink-2`, `--rule`, `--accent`, the typefaces, and `--tone-*-bg` / `--tone-*-ink` for the four spine tones). All three use Archivo throughout. The accent colour of each theme can be changed without touching these files: the layout editor, *For every style*, Accent colour (it is kept in `content/site.json` as `"accent": { "trace": "#d9622b" }`). Included:
 
 * `trace` (the default): trace paper, black ink, burnt orange accent; it follows the visitor's dark mode.
 * `night`: black room, grey and charcoal spines; its accent is white (no orange), so the timeline circles are white.
@@ -208,12 +223,12 @@ Each theme is one file in `themes/`. They define the same tokens (`--bg`, `--ink
 
 **The switch:** the Trace / Night / Clay buttons in the header change the theme on the spot, and each visitor's choice is remembered. `?theme=night` in an address opens a page in that theme. **Change the default:** edit `DEFAULT` in `themes/themes.js`. **Add or remove a theme:** copy a theme file, change the values, and add it to `THEMES` in `themes/themes.js`.
 
-## 13. Publish and preview
+## 14. Publish and preview
 
 * **Pages:** in the repository, Settings, Pages, Source "Deploy from a branch", branch `main`, folder `/ (root)`. The site appears at https://shafiarch.github.io/works_shafi/ a minute or two after each commit.
-* **Cache rule:** the pages load the scripts and styles with `?v=23`. When you change a `.js` or `.css` file, raise that number in all six pages (`index.html`, `project.html`, `manage.html`, `layout.html`, `covers.html`, `book.html`) so visitors get the new file. JSON content is never cached, so content edits need nothing extra.
+* **Cache rule:** the pages load the scripts and styles with `?v=24`. When you change a `.js` or `.css` file, raise that number in all seven pages (`index.html`, `project.html`, `manage.html`, `layout.html`, `covers.html`, `book.html`, `texts.html`) so visitors get the new file. JSON content is never cached, so content edits need nothing extra.
 * **Local preview:** the pages read JSON, which browsers block from a file opened directly. In the repository folder run `python -m http.server 8000` and open http://localhost:8000. Opened this way, the tools read the local files instead of GitHub.
 
-## 14. Writing
+## 15. Writing
 
 No em dashes or en dashes anywhere; use commas, semicolons, parentheses or periods.

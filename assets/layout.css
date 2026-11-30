@@ -134,3 +134,15 @@
 .l-unit input { width: 80px !important; }
 .l-add select { font: inherit; font-size: 12.5px; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); color: var(--ink); max-width: 100%; }
 .l-inspector .m-chips { max-height: 220px; overflow: auto; }
+/* colour swatches: accent and circle colour */
+.l-swatches { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.l-sw { position: relative; width: 26px; height: 26px; padding: 0; border: 1px solid var(--rule); border-radius: 50%; background: var(--sw, var(--bg)); cursor: pointer; }
+.l-sw:hover { transform: scale(1.08); }
+.l-sw.is-on { outline: 2px solid var(--ink); outline-offset: 2px; }
+.l-sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.l-sw.is-accent { width: auto; padding: 0 9px; border-radius: 999px; background: var(--bg); font: inherit; font-size: 11.5px; color: var(--ink); }
+.l-sw-pick { display: inline-grid; place-items: center; overflow: hidden; background: conic-gradient(#c4512f, #d98a2b, #2f7d5a, #2f5d8c, #7a5c99, #c4512f); }
+.l-sw-pick input { position: absolute; inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); opacity: 0; cursor: pointer; }
+.l-sw-dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: var(--sw); border: 1px solid var(--rule); vertical-align: -2px; }
+.l-acc-now { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12.5px; }
+.l-logo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; }

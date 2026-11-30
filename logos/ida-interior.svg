@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+<!-- ida-interior: made by the site from the interior line drawing. Replace this file with your own logo of the same name. -->
+<g fill="none" stroke="#111" stroke-linecap="round" stroke-linejoin="round">
+<path d="M28.48 60.96L6 81.6L81.64 90.77M28.48 60.96L28.48 9.23M6 81.6L6 29.87M81.64 90.77L81.64 39.04M24.91 82.17L59.29 86.33L59.29 39.09L24.91 34.92Z" stroke-width="1.56" stroke-opacity="0.92"/>
+<path d="M28.48 9.23L6 29.87L81.64 39.04M33.51 83.21L33.51 35.96M42.1 84.25L42.1 37.01M50.7 85.29L50.7 38.05" stroke-width="1.3" stroke-opacity="0.5"/>
+<path d="M30.07 57.62L81.64 63.87L86.14 59.74L34.56 53.49ZM30.07 57.61L81.64 63.86L86.14 59.74L34.56 53.49ZM30.07 57.62L30.07 57.61M81.64 63.87L81.64 63.86M86.14 59.74L86.14 59.74M34.56 53.49L34.56 53.49" stroke-width="1.3" stroke-opacity="0.6"/>
+<path d="M24.91 72.72L59.29 76.88M24.91 63.27L59.29 67.44M24.91 53.82L59.29 57.99M24.91 44.37L59.29 48.54" stroke-width="1.3" stroke-opacity="0.35"/>
+<path d="M53.03 75.94L73.66 78.44L78.03 74.43L57.4 71.93ZM53.03 63.53L73.66 66.03L78.03 62.01L57.4 59.51ZM53.03 75.94L53.03 63.53M73.66 78.44L73.66 66.03M78.03 74.43L78.03 62.01M57.4 71.93L57.4 59.51" stroke-width="1.3" stroke-opacity="0.55"/>
+<path d="M33.84 84.26L68.23 88.42L94 77.27L59.62 73.1Z" stroke-width="1.69" stroke-opacity="0.92"/>
+<path d="M29.21 35.44L63.92 73.69M37.8 36.48L72.51 74.73M46.4 37.53L81.11 75.78M54.99 38.57L89.7 76.82" stroke-width="1.3" stroke-opacity="0.35" stroke-dasharray="1.1 1.46"/>
+</g>
+</svg>

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Texts · Works</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <script src="themes/themes.js?v=24"></script>
+  <link rel="stylesheet" href="assets/site.css?v=24">
+  <link rel="stylesheet" href="assets/manage.css?v=24">
+  <link rel="stylesheet" href="assets/texts.css?v=24">
+</head>
+<body class="page-manage page-texts">
+  <header class="m-top">
+    <div class="m-brand"><a href="index.html">Works</a><span>Texts</span><a class="m-switch" href="manage.html">Site manager</a><a class="m-switch" href="layout.html">Layout editor</a><a class="m-switch" href="covers.html">Cover animation</a><a class="m-switch" href="book.html">Book effect</a></div>
+    <label class="t-search"><span class="visually-hidden">Find a text</span><input type="search" placeholder="Find a text" data-search></label>
+    <div class="m-actions">
+      <span class="m-status" data-status></span>
+      <button type="button" class="m-btn" data-revert>Undo all</button>
+      <button type="button" class="m-btn m-primary" data-save>Save changes</button>
+    </div>
+  </header>
+  <div class="t-layout">
+    <nav class="t-nav" aria-label="Parts of the site" data-nav></nav>
+    <main class="t-main" data-main><p class="m-muted">Loading the texts.</p></main>
+  </div>
+  <script src="assets/core.js?v=24"></script>
+  <script src="assets/zip.js?v=24"></script>
+  <script src="assets/repo.js?v=24"></script>
+  <script src="assets/texts.js?v=24"></script>
+</body>
+</html>

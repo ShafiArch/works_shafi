@@ -16,22 +16,31 @@
      "perRow": "auto",                    // or 2 to 10: most items in one row
      "otherLabel": "",                    // the year heading for items without a year ("" shows none)
      "allButton": "All projects",         // the button to the All projects view ("" hides it)
+     "circle": { "style": "fill",         // or "outline": a ring, the logo in the ring's colour
+                 "color": "",             // "#2f5fc4"; empty uses the accent
+                 "content": "logos",      // logos from the logos folder, or "drawings" (animated)
+                 "logoColors": "auto" },  // "auto" recolours a logo to suit the circle; "original" keeps its own
      "all": { "title": "All projects", "subtitle": "...", "order": "newest",
               "otherLabel": "Other works", "hide": ["awards"] },   // works left out of All projects
      "phases": [{ "label": "MS Design Technology, UW", "from": 2024, "to": 2026 }],
-     "items": [{ "id", "year": "2024-25", "title", "lines": [], "art", "size": "s|m|l",
+     "items": [{ "id", "year": "2024-25", "title", "lines": [], "art", "logo", "size": "xs|s|m|l|xl",
                  "drop": "auto" | 0 to 600 (px on a wide screen) | "short|medium|long",
                  and what it opens: "work": "<work id>" | "works": ["<work id>", ...] | "url": "https://..." }]
    }
    An item with a work takes its title, year, drawing, lines and link from it unless
    the item says otherwise. An item with several works is a group: it opens its own
    timeline of those works. An item with only a url links there; with nothing it is
-   a milestone. Years are "2026", or a range with a hyphen, "2024-25" or "2014-2020". */
+   a milestone. Years are "2026", or a range with a hyphen, "2024-25" or "2014-2020".
+
+   Logos: a circle shows logos/<item id>.svg (or the logo of its work, or the file
+   named in "logo"), as listed in content/logos.json; without one it shows the
+   item's animated line drawing. In "auto" colours a logo is a stencil: its shapes
+   take the page colour in a filled circle and the circle's colour in a ring. */
 (function () {
   "use strict";
   var S = window.Site, esc = S.esc;
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var SIZES = { s: 58, m: 82, l: 108 };
+  var SIZES = { xs: 44, s: 58, m: 82, l: 108, xl: 136 };
   var DROPS = { short: 16, medium: 64, long: 128 };
   var AUTO = [18, 96, 46, 128, 30, 74, 110, 56];      // the stagger, in px on a wide screen
   var AUTO_SIZE = ["m", "s", "l", "s", "m", "l", "s", "m"];   // circles in the All projects view
@@ -71,7 +80,7 @@
 
   function fromWork(w, k) {
     return { k: k, id: w.id, y: years(w.year), title: w.title || w.id, art: (w.shelf && w.shelf.art) || "web",
-      lines: [w.category, w.subtitle].filter(Boolean).slice(0, 3), href: w.href, ext: external(w), nav: "", size: "auto", drop: "auto" };
+      lines: [w.category, w.subtitle].filter(Boolean).slice(0, 3), href: w.href, ext: external(w), nav: "", size: "auto", drop: "auto", work: w.id, logo: "" };
   }
 
   function fromItem(it, k, byId) {
@@ -92,7 +101,8 @@
     var title = it.title || ((w || one) && (w || one).title) || "";
     var art = it.art || ((w || one) && (w || one).shelf && (w || one).shelf.art) || "web";
     return { k: k, id: it.id || it.work || S.slugify(title) || "item-" + k, y: y, title: title, art: art,
-      lines: lines.slice(0, 3), href: href, ext: ext, nav: nav, size: SIZES[it.size] ? it.size : "m", drop: dropOf(it.drop) };
+      lines: lines.slice(0, 3), href: href, ext: ext, nav: nav, size: SIZES[it.size] ? it.size : "m", drop: dropOf(it.drop),
+      work: (w || one) ? (w || one).id : "", logo: it.logo || "" };
   }
 
   /* newest first goes by the last year of a range (2018-24 counts as 2024), oldest first by the first */
@@ -124,13 +134,13 @@
         title: view.group ? (g ? g.title || "" : "Not found") : all.title || "All projects",
         subtitle: view.group ? (g ? textLines(g.lines).join(", ") : "") : all.subtitle != null ? all.subtitle : "Every work, newest first",
         otherLabel: all.otherLabel != null ? all.otherLabel : "Other works",
-        phases: conf.phases || [], perRow: all.perRow,
+        phases: conf.phases || [], perRow: all.perRow, circle: conf.circle || {},
         list: sortBy(list, all.order || "newest")
       };
     }
     var items = (conf.items || []).map(function (it, k) { return fromItem(it, k, byId); }).filter(Boolean);
     return { mode: "front", found: true, title: conf.title || "Timeline", subtitle: conf.subtitle || "", otherLabel: conf.otherLabel || "",
-      phases: conf.phases || [], perRow: conf.perRow, list: sortBy(items, conf.order || "listed") };
+      phases: conf.phases || [], perRow: conf.perRow, circle: conf.circle || {}, list: sortBy(items, conf.order || "listed") };
   }
 
   function phaseOf(phases, y) {
@@ -142,6 +152,16 @@
       if (y.from >= Math.min(a, b) && y.from <= Math.max(a, b)) return p;
     }
     return null;
+  }
+
+  /* the logo file of an item: its own choice, its id, or its work's */
+  function logoOf(it, logos) { return it.logo || (logos && (logos[it.id] || (it.work && logos[it.work]))) || ""; }
+  function markHTML(it, R) {
+    var src = R.circle.content === "drawings" ? "" : logoOf(it, R.logos);
+    if (!src) return '<canvas class="tl-canvas" data-art="' + esc(it.art) + '" aria-hidden="true"></canvas>';
+    if (R.circle.logoColors === "original") return '<img class="tl-logo is-original" src="' + esc(src) + '" alt="" aria-hidden="true">';
+    var url = S.abs(src, location.href).replace(/"/g, "%22");
+    return '<span class="tl-logo" style="' + esc('-webkit-mask-image:url("' + url + '");mask-image:url("' + url + '")') + '" aria-hidden="true"></span>';
   }
 
   function rowHTML(row, n, R, fit, start) {
@@ -165,11 +185,11 @@
         var d = it.drop === "auto" ? AUTO[(start + j) % AUTO.length] : it.drop;
         if (fit.narrow) d = Math.min(d, 150);                          // long lines stay short on phones
         var size = Math.round(SIZES[sz] * fit.k), drop = Math.round(d * fit.k), tag = it.href ? "a" : "div";
-        return "<" + tag + ' class="tl-item' + (it.href ? "" : " is-milestone") + (it.nav ? " is-group" : "") + '" data-k="' + it.k + '"' +
+        return "<" + tag + ' class="tl-item' + (it.href ? "" : " is-milestone") + (it.nav ? " is-group" : "") + '" data-k="' + it.k + '" data-i="' + (start + j) + '"' +
           (it.href ? ' href="' + esc(it.href) + '"' + it.ext : "") + (it.nav ? ' data-view="group"' : "") +
           ' style="--size:' + size + "px;--drop:" + drop + 'px">' +
           '<span class="tl-stem" aria-hidden="true"></span>' +
-          '<span class="tl-dot"><canvas class="tl-canvas" data-art="' + esc(it.art) + '" aria-hidden="true"></canvas></span>' +
+          '<span class="tl-dot">' + markHTML(it, R) + "</span>" +
           '<span class="tl-num">' + S.pad(start + j) + "</span>" +
           '<span class="tl-title">' + esc(it.title) + "</span>" +
           (it.lines.length ? '<span class="tl-lines">' + it.lines.map(function (l) { return "<span>" + esc(l) + "</span>"; }).join("") + "</span>" : "") +
@@ -183,9 +203,11 @@
     opts = opts || {};
     document.body.classList.add("front-timeline");
     var conf = site.timeline || {}, R = resolve(site, works, opts.view), list = R.list, canvases = [], cols = 0, io = null, sel = null;
+    R.logos = opts.logos || {};
+    var look = R.circle.style === "outline" ? " is-outline" : "", color = S.isHex(R.circle.color) ? ' style="--tl-color:' + R.circle.color + '"' : "";
     var button = conf.allButton != null ? conf.allButton : "All projects", count = resolve(site, works, { all: true }).list.length;
     var allLink = button && count ? '<a class="tl-all" href="index.html?all=1" data-view="all">' + esc(button) + ' <span class="tl-all-n">' + count + '</span><span class="tl-all-arrow" aria-hidden="true">&#8594;</span></a>' : "";
-    root.innerHTML = '<div class="tl-wrap tl-is-' + R.mode + '"><header class="tl-head"><div class="tl-head-text">' +
+    root.innerHTML = '<div class="tl-wrap tl-look tl-is-' + R.mode + look + '"' + color + '><header class="tl-head"><div class="tl-head-text">' +
       (R.mode !== "front" ? '<a class="tl-back" href="index.html" data-view="front"><span aria-hidden="true">&#8592;</span> ' + esc(conf.title || "Timeline") + "</a>" : "") +
       "<h1>" + esc(R.title) + "</h1>" + (R.subtitle ? "<p>" + esc(R.subtitle) + "</p>" : "") + "</div>" +
       (R.mode !== "all" ? allLink : "") + '</header><div class="tl-rows"></div></div>';
@@ -214,13 +236,14 @@
       for (var i = 0; i < list.length; i += n) html += rowHTML(list.slice(i, i + n), n, R, fit, i);
       rows.innerHTML = html;
       if (sel != null) mark(sel);
-      if (!window.Covers) return;
-      canvases = [].slice.call(rows.querySelectorAll(".tl-canvas"));
-      canvases.forEach(function (c, i) {
-        var cs = S.coverStyle(site, list[i].id, "timeline");
-        S.applyCoverBox(c, cs);
-        window.Covers.mount(c, window.Covers.has(c.dataset.art) ? c.dataset.art : "web", i, cs);
+      // size and place of each drawing or logo (Cover animation tool); drawings also start
+      [].forEach.call(rows.querySelectorAll(".tl-item"), function (el) {
+        var it = list[+el.dataset.i], m = el.querySelector(".tl-canvas, .tl-logo"), cs = S.coverStyle(site, it.id, "timeline");
+        if (!m) return;
+        S.applyCoverBox(m, cs);
+        if (m.tagName === "CANVAS" && window.Covers) { window.Covers.mount(m, window.Covers.has(m.dataset.art) ? m.dataset.art : "web", +el.dataset.i, cs); canvases.push(m); }
       });
+      if (!window.Covers || !canvases.length) return;
       if (reduced) return;
       // only the drawings on screen move
       if ("IntersectionObserver" in window) {
@@ -262,5 +285,5 @@
     };
   }
 
-  window.Timeline = { build: build, resolve: resolve, years: years, groupOf: groupOf, SIZES: SIZES, DROPS: DROPS };
+  window.Timeline = { build: build, resolve: resolve, years: years, groupOf: groupOf, logoOf: logoOf, SIZES: SIZES, DROPS: DROPS };
 })();

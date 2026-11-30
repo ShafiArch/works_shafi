@@ -7,7 +7,7 @@
    save it: commit on GitHub, or download a zip to upload (assets/repo.js).
 
    What it writes: in content/site.json the keys front, carousel, autoplaySeconds,
-   showIndex, contents and timeline (only those you changed); and the
+   showIndex, contents, timeline and accent (only those you changed); and the
    project.json of each project you changed. */
 (function () {
   "use strict";
@@ -35,6 +35,12 @@
     timeline: "Selected works by year, hanging from a time bar on dashed lines, in accent circles, with a button to All projects."
   };
   var STYLE_KEYS = { shelf: ["carousel", "autoplaySeconds", "showIndex"], contents: ["contents"], timeline: ["timeline"] };
+  /* colours to try: the theme accents, then oranges and reds near them; the circles add a few others */
+  var THEME_ACCENT = { trace: "#c4512f", night: "#ffffff", clay: "#a8482a" };
+  var THEME_NAMES = [["trace", "Trace"], ["night", "Night"], ["clay", "Clay"]];
+  var ACCENTS = ["#c4512f", "#d9622b", "#e0703f", "#cf6b3c", "#e2572c", "#b8462a", "#a8482a", "#9c3d22", "#c0392b", "#d98a2b"];
+  var CIRCLES = ["#c4512f", "#d9622b", "#cf6b3c", "#a8482a", "#c0392b", "#2f5d8c", "#2f7d5a", "#7a5c99", "#3d3d3d", "#8a8a85"];
+  var SIZE_NAMES = [["xs", "Extra small"], ["s", "Small"], ["m", "Medium"], ["l", "Large"], ["xl", "Extra large"]];
 
   var st = {
     site: null, draftSite: null,                  // content/site.json as published, and the working copy
@@ -42,7 +48,7 @@
     hist: {}, future: {},                         // undo stacks by document: "site" or a project slug
     mode: "home", front: "shelf", slug: null,
     sel: { shelf: 0, contents: 0, timeline: null, project: "header" },
-    device: "desktop", ready: false, frame: "", tlView: "front"
+    device: "desktop", ready: false, frame: "", tlView: "front", logos: {}, accentTheme: null
   };
 
   function $(s, r) { return (r || document).querySelector(s); }
@@ -70,6 +76,8 @@
         .then(function (p) { st.live[slug] = p; st.titles[slug] = p.title || slug; })
         .catch(function () { st.titles[slug] = slug + " (not found)"; });
     }));
+  }).then(function () {
+    return window.Repo.read("content/logos.json").then(function (t) { try { st.logos = (JSON.parse(t || "{}").files) || {}; } catch (e) { st.logos = {}; } });
   }).then(function () {
     st.slugs = st.slugs.filter(function (s) { return st.live[s]; });
     var saved = null;
@@ -261,6 +269,11 @@
     }, 90);
   }
   function selIndex() { var v = st.sel[st.front]; return v == null ? -1 : v; }
+  /* show a theme in the preview (it is also remembered for the site in this browser) */
+  function previewTheme(t) {
+    var w = $("[data-preview]").contentWindow;
+    try { if (w && w.SITE_THEMES) w.SITE_THEMES.set(t); } catch (e) {}
+  }
   function sendSelect() {
     var w = $("[data-preview]").contentWindow;
     if (w && st.ready && st.mode === "front") w.postMessage({ type: "works-front-select", index: selIndex() }, location.origin);
@@ -357,9 +370,27 @@
       '<p class="m-hint">Drag or use the arrows. Click a book in the preview to find it here. A work leaves the shelf but stays in the work list.</p></div>' +
       '<div class="l-sec"><h3 class="l-h3">Motion</h3>' +
       fld("Turn to the next book every", '<span class="l-unit"><input type="number" min="0" step="0.5" data-num="autoplaySeconds" value="' + attr(s.autoplaySeconds != null ? s.autoplaySeconds : 3.5) + '"> seconds</span>', "0 stops the shelf from turning by itself. The preview here stays still; the site turns.") +
-      '<h3 class="l-h3">For every style</h3>' +
-      '<label class="m-check"><input type="checkbox" data-bool="showIndex"' + (s.showIndex !== false ? " checked" : "") + "> Work list button under the front page</label>" +
-      '<p class="m-hint">The look of the books (turn, perspective, spine) is in <a href="book.html">Book effect</a>; the drawings on the covers in <a href="covers.html?front=shelf">Cover animation</a>.</p></div>';
+      '<p class="m-hint">The look of the books (turn, perspective, spine) is in <a href="book.html">Book effect</a>; the drawings on the covers in <a href="covers.html?front=shelf">Cover animation</a>.</p></div>' +
+      everyStyle();
+  }
+  /* swatches to click, and a picker for any colour; "" stands for the accent when offered */
+  function swatches(name, list, cur, withAccent) {
+    cur = (cur || "").toLowerCase();
+    return '<div class="l-swatches" role="group">' +
+      (withAccent ? '<button type="button" class="l-sw is-accent' + (!cur ? " is-on" : "") + '" data-' + name + '="" title="The accent colour"><span>Accent</span></button>' : "") +
+      list.map(function (c) { return '<button type="button" class="l-sw' + (cur === c ? " is-on" : "") + '" data-' + name + '="' + c + '" style="--sw:' + c + '" title="' + c + '" aria-label="' + c + '"></button>'; }).join("") +
+      '<label class="l-sw l-sw-pick" title="Any colour"><input type="color" data-' + name + '-pick value="' + (cur || "#c4512f") + '" aria-label="Any colour"></label></div>';
+  }
+  function themeNow() { return st.accentTheme || (window.SITE_THEMES && window.SITE_THEMES.current) || "trace"; }
+  /* settings for every front style: the accent colour (per theme) and the work list button */
+  function everyStyle() {
+    var s = D(), map = s.accent || {}, th = themeNow(), own = S.isHex(map[th]) ? map[th] : "", cur = own || THEME_ACCENT[th] || "";
+    return '<div class="l-sec"><h3 class="l-h3">For every style</h3>' +
+      fld("Accent colour", seg("acc-theme", THEME_NAMES, th) + swatches("acc", ACCENTS, cur) +
+        '<div class="l-acc-now"><span class="l-sw-dot" style="--sw:' + cur + '"></span><code>' + esc(cur) + "</code> " +
+        (own ? '<button type="button" class="m-btn m-small" data-acc-reset>Back to the theme\'s own</button>' : '<span class="m-muted">the theme\'s own</span>') + "</div>",
+        "One accent on every page: the timeline, links, the live part of each drawing. Each theme keeps its own; picking a theme here shows it in the preview.") +
+      '<label class="m-check"><input type="checkbox" data-bool="showIndex"' + (s.showIndex !== false ? " checked" : "") + "> Work list button under the front page</label></div>";
   }
 
   function contentsPanel() {
@@ -386,7 +417,8 @@
         }).join("") + '</div><span class="m-hint">One work opens it directly; several open a page of their own cards (index.html?group=' + esc(c.id) + ").</span></div>" +
         fld("Or a web address", '<input data-card="url" value="' + attr(c.url) + '" placeholder="https://">', "Used instead of the works when filled.") +
         '<p class="m-hint">Drawing size and speed for the cards: <a href="covers.html?front=contents">Cover animation</a>.</p></div>'
-        : '<div class="l-sec"><p class="m-muted">Select a card in the list or click it in the preview.</p></div>');
+        : '<div class="l-sec"><p class="m-muted">Select a card in the list or click it in the preview.</p></div>') +
+      everyStyle();
   }
   function opensText(c) {
     if (c.url) return c.url.replace(/^https?:\/\//, "").replace(/\/$/, "");
@@ -437,12 +469,13 @@
       fld("Year heading for items without a year", '<input data-tl="otherLabel" value="' + attr(conf.otherLabel) + '" placeholder="None">', "Empty shows no heading over them.") +
       '<label class="m-check"><input type="checkbox" data-tl-btn' + (conf.allButton === "" ? "" : " checked") + "> A button to All projects, top right</label>" +
       (conf.allButton === "" ? "" : fld("Button text", '<input data-tl="allButton" value="' + attr(conf.allButton) + '" placeholder="All projects">')) + "</div>" +
+      circlesSection(conf) +
       '<div class="l-sec"><div class="l-sec-head"><h2>Front page items</h2><span class="m-muted">' + conf.items.length + "</span></div>" +
       '<ol class="l-list l-tl-list"' + (order === "listed" ? " data-list" : "") + ">" + rows.map(function (r, i) {
         var y = r.y ? r.y.label : "", head = order !== "listed" && y !== lastYear;
         lastYear = y;
         return (head ? '<li class="l-year-head">' + esc(y || conf.otherLabel || "No year") + "</li>" : "") +
-          listRow(r.k, order === "listed" ? S.pad(i) : ({ s: "S", m: "M", l: "L" })[r.it.size] || "M", itemTitle(r.it, r.w), [order === "listed" ? y : "", itemSub(r.it, r.w)].filter(Boolean).join(" · "),
+          listRow(r.k, order === "listed" ? S.pad(i) : ({ xs: "XS", s: "S", m: "M", l: "L", xl: "XL" })[r.it.size] || "M", itemTitle(r.it, r.w), [order === "listed" ? y : "", itemSub(r.it, r.w)].filter(Boolean).join(" · "),
             r.it.draft ? '<span class="l-flag" title="Year to confirm">?</span>' : "", { drag: order === "listed", year: "", dim: r.it.hidden || (r.it.work && !r.w) });
       }).join("") + "</ol>" +
       '<div class="l-add">' + (off.length ? sel("tl-add", [["", "Add a work..."]].concat(off.map(function (e) { var w = workInfo(e); return [w.id, w.title + (w.year ? " (" + w.year + ")" : "")]; })), "", "data-tl-add") : "") +
@@ -465,7 +498,26 @@
           '<input type="number" data-ph="' + i + '" data-pk="from" value="' + attr(ph.from) + '" placeholder="From" aria-label="From year">' +
           '<input type="number" data-ph="' + i + '" data-pk="to" value="' + attr(ph.to) + '" placeholder="To" aria-label="To year">' +
           '<button type="button" class="m-icon" data-phdel="' + i + '" aria-label="Remove phase">&#215;</button></div>';
-      }).join("") + "</div>";
+      }).join("") + "</div>" +
+      everyStyle();
+  }
+  function circlesSection(conf) {
+    var c = conf.circle || {}, n = Object.keys(st.logos).length, logos = c.content !== "drawings";
+    return '<div class="l-sec"><h3 class="l-h3">Circles</h3>' +
+      fld("Style", seg("tl-cstyle", [["fill", "Filled"], ["outline", "Outline"]], c.style === "outline" ? "outline" : "fill"), "Filled: the logo in the page colour. Outline: a ring, with the logo in the ring's colour.") +
+      fld("Colour", swatches("tlc", CIRCLES, S.isHex(c.color) ? c.color : "", true), "For the circles, their lines and the year marks. Accent follows the accent colour (For every style, below).") +
+      fld("Inside the circles", seg("tl-ccontent", [["logos", "Logos"], ["drawings", "Animated drawings"]], logos ? "logos" : "drawings"),
+        logos ? n + ' logos in the <code>logos</code> folder of the repository, one per item or work: <code>logos/kybele.svg</code>. To use your own, replace a file with your design under the same name (SVG or PNG, transparent background). An item without a logo shows its animated drawing.' : "The animated line drawings, as on the book covers.") +
+      (logos ? fld("Logo colours", seg("tl-clogo", [["auto", "Match the circle"], ["original", "As designed"]], c.logoColors === "original" ? "original" : "auto"),
+        "Match the circle uses each logo as a stencil, so one design works filled, outlined and in every theme. As designed keeps the file's own colours.") : "") + "</div>";
+  }
+  function itemArt(it, w) { return it.art || (w && w.art) || (Array.isArray(it.works) ? "graph" : "web"); }
+  function logoField(it, w) {
+    var conf = tlConf(), c = conf.circle || {}, auto = window.Timeline.logoOf({ id: it.id, work: it.work || "", logo: "" }, st.logos);
+    var files = Object.keys(st.logos).map(function (id) { return st.logos[id]; }).sort();
+    return fld("Logo", sel("tl-logo", [["", "Automatic: " + (auto || "none, the drawing shows")]].concat(files.map(function (f) { return [f, f]; })), it.logo || "", "data-tl-logo") +
+      '<div class="l-logo-row"><button type="button" class="m-btn m-small" data-tl-svg>Download the drawing as SVG</button>' + (c.content === "drawings" ? '<span class="m-muted">The circles show drawings now (Circles, above).</span>' : "") + "</div>",
+      "Automatic uses <code>logos/" + esc(it.id || "") + ".svg</code>, or the logo of its work. The drawing as SVG is a start for a design of your own.");
   }
   function timelineInspector(it, k) {
     var w = it.work ? infoById(it.work) : null, opens = opensOf(it);
@@ -490,7 +542,8 @@
       fld("Lines under the title", '<textarea data-ti="lines" rows="3" placeholder="' + attr(w ? [w.category, w.subtitle].filter(Boolean).join("\n") : opens === "group" ? groupWorks.length + " works" : "Up to three short lines") + '">' + esc((it.lines || []).join("\n")) + "</textarea>",
         opens === "work" ? "Empty uses the work's category and description." : "One per line, up to three.") +
       fld("Drawing", sel("tl-art", [["", w && w.art ? "The work's drawing (" + w.art + ")" : "Browser window"]].concat(arts()), it.art || "", "data-tl-art")) +
-      fld("Circle", seg("ti-size", [["s", "Small"], ["m", "Medium"], ["l", "Large"]], it.size || "m")) +
+      fld("Circle", seg("ti-size", SIZE_NAMES, it.size || "m")) +
+      logoField(it, w) +
       fld("Line down from the bar", '<div class="l-drop"><input type="range" min="0" max="600" step="2" data-ti-drop value="' + (auto ? 60 : px) + '"' + (auto ? ' class="is-auto"' : "") + ' aria-label="Line length">' +
         '<span class="l-unit"><input type="number" min="0" max="600" data-ti-dropn value="' + attr(px) + '" placeholder="auto" aria-label="Pixels"> px</span>' +
         '<label class="m-check"><input type="checkbox" data-ti-dropauto' + (auto ? " checked" : "") + "> Auto</label></div>",
@@ -500,6 +553,14 @@
 
   /* ---------- front page panel events ---------- */
   function wireFront(side) {
+    // for every style: the accent colour of the theme picked
+    $$('input[name="acc-theme"]', side).forEach(function (r) { r.onchange = function () { st.accentTheme = r.value; previewTheme(r.value); drawSide(); }; });
+    function setAccent(c, typing) { var th = themeNow(); change(function (s) { s.accent = s.accent || {}; s.accent[th] = c.toLowerCase(); }, typing ? { typing: "acc:" + th } : null); }
+    $$("[data-acc]", side).forEach(function (b) { b.onclick = function () { setAccent(b.dataset.acc); }; });
+    var accPick = $("[data-acc-pick]", side);
+    if (accPick) { accPick.oninput = function () { setAccent(accPick.value, true); }; accPick.onchange = function () { drawSide(); }; }
+    var accReset = $("[data-acc-reset]", side);
+    if (accReset) accReset.onclick = function () { var th = themeNow(); change(function (s) { if (s.accent) { delete s.accent[th]; if (!Object.keys(s.accent).length) delete s.accent; } }); };
     var mk = $("[data-make-live]", side);
     if (mk) mk.onclick = function () { change(function (s) { s.front = st.front; }); toast(S.FRONT_NAMES[st.front] + " is now the front page in your draft. Save changes to make it live."); };
     var list = $("[data-list]", side);
@@ -675,6 +736,22 @@
     var tart = $("[data-tl-art]", side);
     if (tart) tart.onchange = function () { change(function (s) { var it = cur(s); if (tart.value) it.art = tart.value; else delete it.art; }); };
     $$('input[name="ti-size"]', side).forEach(function (r) { r.onchange = function () { change(function (s) { cur(s).size = r.value; }); }; });
+    var tlogo = $("[data-tl-logo]", side);
+    if (tlogo) tlogo.onchange = function () { change(function (s) { var it = cur(s); if (tlogo.value) it.logo = tlogo.value; else delete it.logo; }); };
+    var tsvg = $("[data-tl-svg]", side);
+    if (tsvg) tsvg.onclick = function () {
+      var it = tlConf().items[ti], w = it.work ? infoById(it.work) : null, art = itemArt(it, w);
+      var svg = window.Covers.svg(window.Covers.has(art) ? art : "web", { id: it.id });
+      window.Repo.saveBlob(new Blob([svg], { type: "image/svg+xml" }), (it.id || "logo") + ".svg");
+    };
+    // circles
+    function circle(s) { s.timeline.circle = s.timeline.circle || {}; return s.timeline.circle; }
+    $$('input[name="tl-cstyle"]', side).forEach(function (r) { r.onchange = function () { change(function (s) { circle(s).style = r.value; }); }; });
+    $$('input[name="tl-ccontent"]', side).forEach(function (r) { r.onchange = function () { change(function (s) { circle(s).content = r.value; }); }; });
+    $$('input[name="tl-clogo"]', side).forEach(function (r) { r.onchange = function () { change(function (s) { circle(s).logoColors = r.value; }); }; });
+    $$("[data-tlc]", side).forEach(function (b) { b.onclick = function () { change(function (s) { circle(s).color = b.dataset.tlc; }); }; });
+    var tlcPick = $("[data-tlc-pick]", side);
+    if (tlcPick) { tlcPick.oninput = function () { change(function (s) { circle(s).color = tlcPick.value.toLowerCase(); }, { typing: "tlc" }); }; tlcPick.onchange = function () { drawSide(); }; }
     var dr = $("[data-ti-drop]", side), dn = $("[data-ti-dropn]", side), da = $("[data-ti-dropauto]", side);
     function setDrop(v, from) {
       v = Math.max(0, Math.min(600, Math.round(v)));
@@ -969,8 +1046,8 @@
   }
   function siteParts() {
     var out = [];
-    ["front", "carousel", "autoplaySeconds", "showIndex", "contents", "timeline"].forEach(function (k) {
-      if (JSON.stringify(st.site[k]) !== JSON.stringify(st.draftSite[k])) out.push({ front: "which style is live", carousel: "books on the shelf", autoplaySeconds: "shelf speed", showIndex: "work list button", contents: "contents cards", timeline: "timeline" }[k]);
+    ["front", "carousel", "autoplaySeconds", "showIndex", "contents", "timeline", "accent"].forEach(function (k) {
+      if (JSON.stringify(st.site[k]) !== JSON.stringify(st.draftSite[k])) out.push({ front: "which style is live", carousel: "books on the shelf", autoplaySeconds: "shelf speed", showIndex: "work list button", contents: "contents cards", timeline: "timeline", accent: "accent colour" }[k]);
     });
     return out.length ? out : ["settings"];
   }

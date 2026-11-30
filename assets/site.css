@@ -470,6 +470,10 @@ a.ct-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px;
 .timeline { padding: clamp(36px, 7vh, 88px) var(--gutter) 0; }
 .timeline[hidden] { display: none; }
 .tl-wrap { max-width: 1560px; margin: 0 auto; --tl-bar: color-mix(in srgb, var(--ink) 18%, var(--bg)); }
+/* the circle look (site.json timeline.circle): a filled circle with the logo in the page colour,
+   or a ring with the logo in the ring's colour; --tl-color is the accent unless set */
+.tl-look { --tl-color: var(--accent); --tl-mark: var(--bg); --tl-fill: var(--tl-color); }
+.tl-look.is-outline { --tl-mark: var(--tl-color); --tl-fill: transparent; }
 .tl-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 18px 32px; }
 .tl-head h1 { margin: 0; font-weight: 800; font-size: clamp(26px, 2.6vw, 38px); line-height: 1; letter-spacing: -0.025em; }
 .tl-head h1:focus { outline: none; }
@@ -489,7 +493,7 @@ a.ct-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px;
 .tl-row { margin-top: clamp(40px, 7vh, 76px); }
 .tl-row + .tl-row { margin-top: clamp(40px, 6vh, 64px); }
 .tl-years, .tl-bars, .tl-items { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
-.tl-year { margin-right: clamp(10px, 1.2vw, 18px); padding-bottom: 7px; border-bottom: 2px solid var(--accent); font-weight: 700; font-size: clamp(13px, 1.05vw, 15px); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-year { margin-right: clamp(10px, 1.2vw, 18px); padding-bottom: 7px; border-bottom: 2px solid var(--tl-color, var(--accent)); font-weight: 700; font-size: clamp(13px, 1.05vw, 15px); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tl-year.is-blank { border-bottom-color: transparent; }
 .tl-bars { margin-top: 12px; }
 .tl-bar { display: flex; align-items: center; min-width: 0; height: 7px; margin-right: 4px; padding: 0 9px; background: var(--tl-bar); border-radius: 1px; }
@@ -498,14 +502,24 @@ a.ct-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px;
 .tl-bars.has-label .tl-bar { height: clamp(16px, 1.6vw, 22px); }
 .tl-items { align-items: start; }
 .tl-item { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding-right: clamp(12px, 1.6vw, 24px); color: inherit; text-decoration: none; }
-.tl-stem { display: block; width: 0; height: var(--drop); margin-left: calc(var(--size) / 2 - 0.75px); border-left: 1.5px dashed var(--accent); }
-.tl-dot { position: relative; display: block; flex: none; width: var(--size); height: var(--size); border-radius: 50%; overflow: hidden; background: var(--accent); container-type: inline-size; transition: transform 0.35s var(--ease); }
+.tl-stem { display: block; width: 0; height: var(--drop); margin-left: calc(var(--size) / 2 - 0.75px); border-left: 1.5px dashed var(--tl-color, var(--accent)); }
+.tl-dot { position: relative; display: block; flex: none; width: var(--size); height: var(--size); border-radius: 50%; overflow: hidden; background: var(--tl-fill, var(--accent)); container-type: inline-size; transition: transform 0.35s var(--ease); }
+.tl-look.is-outline .tl-dot { box-shadow: inset 0 0 0 1.5px var(--tl-color); }
 /* a small line drawing in the middle of the circle (outlines only; size, x and y from the Cover animation tool) */
 .tl-canvas {
   position: absolute; left: 50%; top: 50%; width: calc(68% * var(--art-size, 1)); height: calc(68% * var(--art-size, 1));
   transform: translate(-50%, -50%) translate(calc(var(--art-x, 0) * 1cqw), calc(var(--art-y, 0) * 1cqw));
-  --cover-ink: var(--bg); --cover-accent: var(--bg); --cover-paper: var(--accent); --cover-center: 1; --cover-line: 1; --cover-art-scale: 1;
+  --cover-ink: var(--tl-mark, var(--bg)); --cover-accent: var(--tl-mark, var(--bg)); --cover-paper: var(--tl-fill, var(--accent)); --cover-center: 1; --cover-line: 1; --cover-art-scale: 1;
 }
+.tl-look.is-outline .tl-canvas { --cover-paper: var(--bg); }
+/* a logo from the logos folder: a stencil in the mark colour, or the file as it is */
+.tl-logo {
+  position: absolute; left: 50%; top: 50%; width: calc(68% * var(--art-size, 1)); height: calc(68% * var(--art-size, 1));
+  transform: translate(-50%, -50%) translate(calc(var(--art-x, 0) * 1cqw), calc(var(--art-y, 0) * 1cqw));
+  background: var(--tl-mark, var(--bg));
+  -webkit-mask-position: center; mask-position: center; -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+}
+img.tl-logo.is-original { background: none; object-fit: contain; }
 .tl-num { margin-top: 14px; font-weight: 800; font-size: clamp(24px, 2.2vw, 36px); line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .tl-title { margin-top: 8px; font-weight: 700; font-size: clamp(13.5px, 1.05vw, 16px); line-height: 1.22; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tl-lines { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; font-size: 12px; line-height: 1.45; color: var(--ink-2); }

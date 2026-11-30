@@ -1002,6 +1002,111 @@
     ctx.setLineDash([]); ctx.globalAlpha = 1;
   };
 
+  /* One frame of a drawing as a standalone SVG, the starting point for a logo
+     (the logos folder): outlines only, with the solid faces of the thick wall
+     drawings hiding the outlines behind them, as on a canvas in line mode.
+     opts: t (the moment; default the fullest of a few), size (viewBox, 100),
+     margin (6), stroke (line width at weight 1, 1.3), color ("#111"), id (named in a comment). */
+  function toSVG(type, opts) {
+    opts = opts || {};
+    var gen = ART[type] || ART.graph, state = {}, S = opts.size || 100, M = opts.margin == null ? 6 : opts.margin;
+    var SW = opts.stroke || 1.3, COL = opts.color || "#111";
+    if (gen.init) gen.init(state);
+    var v = Object.assign({}, DEF, gen.view);
+    function frame(t) {
+      var res = gen.step(t, state), items = res, extra = 0;
+      if (res && !Array.isArray(res)) { items = res.items; extra = res.az || 0; }
+      var az = v.az + v.spin * t + extra, ca = Math.cos(az), sa = Math.sin(az), ce = Math.cos(v.el), se = Math.sin(v.el);
+      return { items: items, ca: ca, sa: sa, ce: ce, se: se, pr: function (p) { var x1 = p[0] * ca - p[1] * sa, y1 = p[0] * sa + p[1] * ca; return [x1, -(p[2] * ce + y1 * se)]; } };
+    }
+    function ink(f) {
+      var n = 0;
+      f.items.forEach(function (it) {
+        var pts = it.kind === "dot" ? [] : it.pts || [];
+        for (var k = 1; k < pts.length; k++) { var a = f.pr(pts[k - 1]), b = f.pr(pts[k]); n += Math.hypot(b[0] - a[0], b[1] - a[1]) * (it.a === undefined ? 0.92 : it.a); }
+      });
+      return n;
+    }
+    var f = null, best = -1;
+    if (opts.t != null) f = frame(opts.t);
+    else for (var s = 0; s < 24; s++) { var g = frame(s * 1.25), n = ink(g); if (n > best * 1.0001) { best = n; f = g; } }
+    // fit the frame in the square
+    var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    f.items.forEach(function (it) { (it.kind === "dot" ? [it.p] : it.pts || []).forEach(function (p) { var q = f.pr(p); x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); }); });
+    var k = (S - 2 * M) / Math.max(x1 - x0, y1 - y0, 1e-6), ox = (S - (x1 - x0) * k) / 2 - x0 * k, oy = (S - (y1 - y0) * k) / 2 - y0 * k;
+    function P(p) { var q = f.pr(p); return [ox + q[0] * k, oy + q[1] * k]; }
+    function r2(x) { return Math.round(x * 100) / 100; }
+    function pt(p) { return r2(p[0]) + " " + r2(p[1]); }
+    /* the part of segment a-b inside a convex polygon, as [t0, t1], or null */
+    function inside(a, b, poly) {
+      var area = 0, n = poly.length, t0 = 0, t1 = 1, eps = 0.05;
+      for (var i = 0; i < n; i++) { var p = poly[i], q = poly[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; }
+      if (Math.abs(area) < 1e-3) return null;                       // seen edge on: hides nothing
+      var sg = area > 0 ? 1 : -1;
+      for (var j = 0; j < n; j++) {
+        var c = poly[j], d = poly[(j + 1) % n], ex = d[0] - c[0], ey = d[1] - c[1], len = Math.hypot(ex, ey) || 1;
+        var nx = -ey * sg / len, ny = ex * sg / len;                   // points into the polygon
+        var num = nx * (a[0] - c[0]) + ny * (a[1] - c[1]), den = nx * (b[0] - a[0]) + ny * (b[1] - a[1]);
+        if (Math.abs(den) < 1e-9) { if (num < eps) return null; continue; }
+        var t = (eps - num) / den;
+        if (den > 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
+        if (t0 >= t1) return null;
+      }
+      return [t0, t1];
+    }
+    function cut(parts, a, b, poly) {
+      var h = inside(a, b, poly); if (!h) return parts;
+      var out = [];
+      parts.forEach(function (p) {
+        if (h[1] <= p[0] || h[0] >= p[1]) { out.push(p); return; }
+        if (h[0] > p[0]) out.push([p[0], h[0]]);
+        if (h[1] < p[1]) out.push([h[1], p[1]]);
+      });
+      return out;
+    }
+    var groups = {}, order = [], dots = [];
+    function add(key, d) { if (!groups[key]) { groups[key] = []; order.push(key); } groups[key].push(d); }
+    // faces in painter's order; each outline loses what the later faces cover
+    var faces = f.items.filter(function (it) { return it.kind === "face"; });
+    faces.forEach(function (it) {
+      var cx = 0, cy = 0, cz = 0, n = it.pts.length;
+      it.pts.forEach(function (p) { cx += p[0]; cy += p[1]; cz += p[2]; });
+      cx /= n; cy /= n; cz /= n;
+      it._d = (cx * f.sa + cy * f.ca) * f.ce - cz * f.se + (it.layer || 0) * 100;
+      it._poly = it.pts.map(P);
+    });
+    faces.sort(function (a, b) { return b._d - a._d; });
+    faces.forEach(function (fc, i) {
+      if (fc.stroke === false) return;
+      var poly = fc._poly, key = (fc.w || 1) + "|" + (fc.a === undefined ? 0.92 : fc.a) + "|";
+      for (var e = 0; e < poly.length; e++) {
+        var a = poly[e], b = poly[(e + 1) % poly.length], parts = [[0, 1]];
+        for (var j = i + 1; j < faces.length && parts.length; j++) parts = cut(parts, a, b, faces[j]._poly);
+        parts.forEach(function (p) {
+          if (p[1] - p[0] < 1e-3) return;
+          add(key, "M" + pt([a[0] + (b[0] - a[0]) * p[0], a[1] + (b[1] - a[1]) * p[0]]) + "L" + pt([a[0] + (b[0] - a[0]) * p[1], a[1] + (b[1] - a[1]) * p[1]]));
+        });
+      }
+    });
+    // lines and dots draw over everything, as on the canvas
+    f.items.forEach(function (it) {
+      var op = it.a === undefined ? 0.92 : it.a;
+      if (!op) return;
+      if (it.kind === "dot") { var c = P(it.p); dots.push('<circle cx="' + r2(c[0]) + '" cy="' + r2(c[1]) + '" r="' + r2((it.r || 2) * 0.9) + '"' + (op < 0.999 ? ' fill-opacity="' + r2(op) + '"' : "") + "/>"); return; }
+      if (it.kind !== "line" || !it.pts || it.pts.length < 2) return;
+      var pts = it.pts.map(P);
+      add((it.w || 1) + "|" + op + "|" + (it.dash ? it.dash.map(function (d) { return r2(d * k); }).join(" ") : ""), "M" + pts.map(pt).join("L") + (it.closed ? "Z" : ""));
+    });
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + S + " " + S + '" width="' + S + '" height="' + S + '">\n' +
+      "<!-- " + (opts.id ? opts.id + ": " : "") + "made by the site from the " + (ART[type] ? type : "graph") + " line drawing. Replace this file with your own logo of the same name. -->\n" +
+      '<g fill="none" stroke="' + COL + '" stroke-linecap="round" stroke-linejoin="round">\n' +
+      order.map(function (key) {
+        var p = key.split("|");
+        return '<path d="' + groups[key].join("") + '" stroke-width="' + r2(p[0] * SW) + '"' + (+p[1] < 0.999 ? ' stroke-opacity="' + r2(+p[1]) + '"' : "") + (p[2] ? ' stroke-dasharray="' + p[2] + '"' : "") + "/>";
+      }).join("\n") + "\n</g>\n" +
+      (dots.length ? '<g fill="' + COL + '" stroke="none">\n' + dots.join("\n") + "\n</g>\n" : "") + "</svg>\n";
+  }
+
   function loop(now) {
     raf = null;
     if (document.hidden) return;
@@ -1041,6 +1146,8 @@
       kick();
     },
     ART: ART,
+    /* one frame as an SVG logo (see toSVG above) */
+    svg: toSVG,
     /* names the tools show for each drawing */
     LABELS: {
       lego: "Modules on water (Lego City)", flyover: "Deck on piers (Space Under Flyover)",

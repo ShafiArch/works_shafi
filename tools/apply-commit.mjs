@@ -29,7 +29,7 @@ const MARK = "<!-- works-commit:v1 -->";
 const SLUG = "[a-z0-9][a-z0-9-]*";
 const WRITABLE = new RegExp(`^(content/site\\.json|projects/${SLUG}/project\\.json)$`);
 const REMOVABLE = new RegExp(`^projects/${SLUG}$`);
-const TOOLS = { site: "site manager", layout: "layout editor", covers: "cover animation", book: "book effect" };
+const TOOLS = { site: "site manager", layout: "layout editor", covers: "cover animation", book: "book effect", texts: "text editor" };
 
 function output(key, value) {
   if (!process.env.GITHUB_OUTPUT) return;

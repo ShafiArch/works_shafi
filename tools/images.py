@@ -14,6 +14,12 @@ Image helper for the portfolio.
     wide at most, listed in content/web-copies.json. The site upkeep workflow runs
     this after every push, so an image uploaded by hand gets its copy a minute later.
 
+  List the logos for the timeline circles:
+    python tools/images.py logos  [--check]
+    Every file in logos/ named after a timeline item or a work (logos/kybele.svg)
+    goes into content/logos.json, which the site reads. SVG wins over PNG, WebP or
+    JPG of the same name. The upkeep workflow runs this after every push too.
+
 Needs:  pip install pillow psd-tools
 (psd-tools is only used for .psd files; Pillow alone handles the rest.)
 """
@@ -147,6 +153,32 @@ def cmd_copies(a):
     return 0
 
 
+LOGO_EXTS = [".svg", ".png", ".webp", ".jpg", ".jpeg"]
+
+
+def cmd_logos(a):
+    """content/logos.json: { "files": { "<id>": "logos/<id>.svg" } } for every logo file."""
+    folder, man_path = ROOT / "logos", ROOT / "content" / "logos.json"
+    files = {}
+    if folder.is_dir():
+        for f in sorted(folder.iterdir(), key=lambda f: (f.stem, LOGO_EXTS.index(f.suffix.lower()) if f.suffix.lower() in LOGO_EXTS else 99)):
+            if f.is_file() and f.suffix.lower() in LOGO_EXTS and not f.stem.startswith((".", "_")) and f.stem not in files:
+                files[f.stem] = f.relative_to(ROOT).as_posix()
+    note = "Written by tools/images.py logos. The logo file for each timeline item or work id (logos/<id>.svg); the timeline circles show these."
+    rows = [json.dumps(k) + ": " + json.dumps(v) for k, v in sorted(files.items())]
+    text = '{\n  "note": ' + json.dumps(note) + ',\n  "files": {\n    ' + ",\n    ".join(rows) + "\n  }\n}\n"
+    old = man_path.read_text(encoding="utf-8") if man_path.exists() else None
+    if a.check:
+        if old != text:
+            print("content/logos.json is out of date")
+            return 1
+        return 0
+    if old != text:
+        man_path.write_text(text, encoding="utf-8")
+        print(f"wrote content/logos.json ({len(files)} logos)")
+    return 0
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -171,6 +203,10 @@ def main():
     k = sub.add_parser("copies", help="light copies of project images for the pages")
     k.add_argument("--check", action="store_true", help="only report what is missing")
     k.set_defaults(fn=cmd_copies)
+
+    g = sub.add_parser("logos", help="list the logos for the timeline circles")
+    g.add_argument("--check", action="store_true", help="only report when the list is out of date")
+    g.set_defaults(fn=cmd_logos)
 
     a = p.parse_args()
     return a.fn(a)

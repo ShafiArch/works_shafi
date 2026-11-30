@@ -3,8 +3,9 @@
 #
 # 1. Light copies: tools/images.py copies makes the small copy of every project
 #    image that the pages show (projects/<folder>/w/), so an image uploaded by any
-#    route gets its copy a minute later. If anything changed it is committed back,
-#    under the owner's name, and a GitHub Pages build is requested.
+#    route gets its copy a minute later; tools/images.py logos lists the files in
+#    logos/ (content/logos.json) for the timeline circles. If anything changed it
+#    is committed back, under the owner's name, and a GitHub Pages build is requested.
 # 2. Health check: tools/health.mjs. Problems open an issue labelled site-health,
 #    which GitHub emails to you; the issue closes itself once a later check is clear.
 name: Site upkeep
@@ -36,20 +37,21 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Make the light copies of project images
+      - name: Make the light copies of project images, and list the logos
         run: |
           python3 -m pip install --quiet pillow
           python3 tools/images.py copies
+          python3 tools/images.py logos
 
       - name: Commit the copies
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git add -A projects content/web-copies.json
+          git add -A projects content/web-copies.json content/logos.json
           if git diff --cached --quiet; then
             echo "Nothing to commit."
           else
-            git -c user.name="Shafiul Islam" -c user.email="145989139+ShafiArch@users.noreply.github.com" commit -m "Light copies of project images"
+            git -c user.name="Shafiul Islam" -c user.email="145989139+ShafiArch@users.noreply.github.com" commit -m "Light copies of project images and the list of logos"
             git push
             # a push made by a workflow does not always start the Pages build; ask for one
             gh api -X POST "repos/${{ github.repository }}/pages/builds" >/dev/null 2>&1 || echo "Could not request a Pages build (it usually starts on its own)."

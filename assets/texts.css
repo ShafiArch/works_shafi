@@ -1,0 +1,42 @@
+/* Text editor (texts.html): the parts of the site on the left, their texts on the right. */
+.t-search { flex: 0 1 320px; }
+.t-search input { width: 100%; font: inherit; font-size: 14px; padding: 7px 12px; border: 1px solid var(--rule); border-radius: 999px; background: var(--bg); color: var(--ink); }
+.t-search input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.t-layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: calc(100vh - 64px); }
+.t-nav { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 64px); overflow: auto; padding: 18px 10px 30px 16px; border-right: 1px solid var(--rule); }
+.t-pick { display: none; }
+.t-list { list-style: none; margin: 0; padding: 0; }
+.t-group { margin: 16px 0 4px; padding: 0 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); }
+.t-sec { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 7px 10px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: 13.5px; color: var(--ink); text-align: left; cursor: pointer; }
+.t-sec:hover { background: color-mix(in srgb, var(--ink) 6%, var(--bg)); }
+.t-sec.is-on { background: var(--ink); color: var(--bg); }
+.t-sec span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.t-count { flex: none; min-width: 20px; padding: 1px 6px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11px; font-style: normal; text-align: center; }
+.t-main { padding: 26px clamp(16px, 4vw, 48px) 80px; max-width: 820px; }
+.t-head h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.01em; }
+.t-head p { margin: 6px 0 18px; }
+.t-head a { text-decoration: underline; text-underline-offset: 2px; }
+.t-sub { margin: 26px 0 10px; padding-top: 14px; border-top: 1px solid var(--rule); font-size: 13px; font-weight: 700; letter-spacing: 0.02em; }
+.t-sechead { margin: 30px 0 4px; font-size: 18px; }
+.t-go { padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--ink); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.t-field { position: relative; }
+.t-field.is-half { display: inline-block; vertical-align: top; width: calc(50% - 7px); }
+.t-field.is-half-a { width: calc(38% - 7px); }
+.t-field.is-half-b { width: calc(62% - 7px); margin-left: 14px; }
+.t-mark { display: none; margin-left: 6px; font-style: normal; font-size: 11px; color: var(--accent); }
+.t-field.is-changed .t-mark { display: inline; }
+.t-field.is-changed input, .t-field.is-changed textarea { border-color: var(--accent) !important; }
+.t-field textarea { min-height: 44px; overflow: hidden; line-height: 1.5; }
+.t-warn { color: var(--accent); }
+.t-warn[hidden], .t-undo[hidden] { display: none; }
+.t-undo { position: absolute; top: -2px; right: 0; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; color: var(--ink-2); text-decoration: underline; cursor: pointer; }
+.t-undo:hover { color: var(--accent); }
+@media (max-width: 760px) {
+  .m-top { flex-wrap: wrap; }
+  .t-search { order: 3; flex-basis: 100%; }
+  .t-layout { grid-template-columns: 1fr; }
+  .t-nav { position: static; max-height: none; padding: 12px 16px 0; border-right: 0; }
+  .t-list { display: none; }
+  .t-pick { display: block; }
+  .t-pick select { width: 100%; font: inherit; font-size: 15px; padding: 9px 10px; border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); color: var(--ink); }
+}

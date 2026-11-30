@@ -118,7 +118,32 @@
     return isURL(href) && href.indexOf(location.origin) !== 0 ? ' target="_blank" rel="noopener"' : "";
   }
 
+  /* Accent colour: site.json "accent" holds one per theme ({ "trace": "#d0542c" }) and
+     replaces that theme's accent, with the cover and spine accents that go with it.
+     Themes without one keep their own. Applied again whenever the theme changes. */
+  var accents = null;
+  function isHex(v) { return /^#[0-9a-f]{6}$/i.test(v || ""); }
+  function applyAccent(site) {
+    if (site) accents = site.accent || {};
+    if (!accents) return;
+    var T = window.SITE_THEMES, v = T ? accents[T.current] : null, st = document.documentElement.style;
+    ["--accent", "--cover-accent", "--tone-accent-bg"].forEach(function (k) { if (isHex(v)) st.setProperty(k, v); else st.removeProperty(k); });
+  }
+  window.addEventListener("site-theme", function () { applyAccent(); });
+
+  /* The logos for the timeline circles: content/logos.json, written by
+     tools/images.py logos from the files in logos/. Resolves to { "<id>": "logos/<id>.svg" }. */
+  var logoList = null;
+  function logos() {
+    if (!logoList) logoList = fetch("content/logos.json", { cache: "no-cache" })
+      .then(function (r) { return r.ok ? r.json() : {}; })
+      .then(function (d) { return (d && d.files) || {}; })
+      .catch(function () { return {}; });
+    return logoList;
+  }
+
   function renderChrome(site) {
+    applyAccent(site);
     var top = document.querySelector("[data-top]");
     if (top) {
       top.innerHTML =
@@ -271,6 +296,6 @@
     abs: abs, esc: esc, md: md, inline: inline, pad: pad, renderChrome: renderChrome,
     typeCover: typeCover, BOOK: BOOK, bookValues: bookValues, applyBook: applyBook, coverStyle: coverStyle, applyCoverBox: applyCoverBox, linkAttrs: linkAttrs, isURL: isURL,
     FRONTS: FRONTS, FRONT_NAMES: FRONT_NAMES, frontStyle: frontStyle, liveFront: liveFront, PLACES: PLACES,
-    webCopies: webCopies, backLabel: backLabel
+    webCopies: webCopies, backLabel: backLabel, applyAccent: applyAccent, isHex: isHex, logos: logos
   };
 })();

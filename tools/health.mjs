@@ -113,12 +113,36 @@ if (site) {
     if (it.art && !ART.has(it.art)) errors.push(`${where} asks for the drawing \`${it.art}\`, which does not exist.`);
     if (it.year !== undefined && it.year !== "" && !YEAR.test(String(it.year))) errors.push(`${where} has the year \`${it.year}\`; use four digits such as 2021, or a range with a hyphen such as 2024-25.`);
     if (it.url) { if (!isURL(it.url) && !/\.html/.test(it.url)) errors.push(`${where} has a web address that does not start with https://.`); else if (isURL(it.url)) links.push([it.url, where]); }
-    if (it.size && !["s", "m", "l"].includes(it.size)) warnings.push(`${where} has the size \`${it.size}\`; use s, m or l.`);
+    if (it.size && !["xs", "s", "m", "l", "xl"].includes(it.size)) warnings.push(`${where} has the size \`${it.size}\`; use xs, s, m, l or xl.`);
+    if (it.logo && !exists(it.logo)) errors.push(`${where} asks for the logo \`${it.logo}\`, which is not in the repository.`);
     if (it.drop !== undefined && !["auto", "short", "medium", "long"].includes(it.drop) && !(Number(it.drop) >= 0 && Number(it.drop) <= 600)) warnings.push(`${where} has the line length \`${it.drop}\`; use auto, or a number of pixels from 0 to 600.`);
   });
   (works || []).forEach((e, i) => {
     if (e && e.year !== undefined && e.year !== "" && !YEAR.test(String(e.year))) warnings.push(`\`${e.title || e.project || e.id}\` (works item ${i + 1}) has the year \`${e.year}\`; the timeline sorts by four digit years or ranges such as 2024-25.`);
   });
+  /* the circles, the logos and the accent colours */
+  const HEX = /^#[0-9a-f]{6}$/i, circle = tl.circle || {};
+  if (circle.style && !["fill", "outline"].includes(circle.style)) warnings.push(`The timeline circle style is \`${circle.style}\`; use fill or outline.`);
+  if (circle.color && !HEX.test(circle.color)) errors.push(`The timeline circle colour \`${circle.color}\` is not a colour like #c4512f.`);
+  if (circle.content && !["logos", "drawings"].includes(circle.content)) warnings.push(`The timeline circles show \`${circle.content}\`; use logos or drawings.`);
+  if (site.accent !== undefined) {
+    if (!site.accent || typeof site.accent !== "object" || Array.isArray(site.accent)) errors.push("`accent` in `content/site.json` should be one colour per theme, such as { \"trace\": \"#c4512f\" }.");
+    else Object.entries(site.accent).forEach(([th, c]) => { if (!HEX.test(String(c))) errors.push(`The accent colour for \`${th}\` is \`${c}\`, not a colour like #c4512f.`); if (!exists(`themes/${th}.css`)) warnings.push(`There is an accent colour for \`${th}\`, which is not a theme.`); });
+  }
+  const logoMan = exists("content/logos.json") ? readJSON("content/logos.json") : null, logoFiles = (logoMan && logoMan.files) || {};
+  Object.entries(logoFiles).forEach(([id, f]) => { if (!exists(f)) errors.push(`\`content/logos.json\` lists \`${f}\` for \`${id}\`, but the file is missing. The upkeep workflow rewrites the list after the next commit.`); });
+  if (exists("logos")) {
+    const listed = new Set(Object.values(logoFiles));
+    fs.readdirSync(path.join(ROOT, "logos")).filter((n) => /\.(svg|png|webp|jpe?g)$/i.test(n) && !listed.has("logos/" + n)).forEach((n) => {
+      const stem = n.replace(/\.[^.]+$/, "");
+      if (logoFiles[stem]) notes.push(`\`logos/${n}\` is not used: \`${logoFiles[stem]}\` has the same name and wins (SVG first). Delete the one you do not want.`);
+      else warnings.push(`\`logos/${n}\` is not in \`content/logos.json\` yet, so it does not show. The upkeep workflow adds it after the next commit (or run \`python3 tools/images.py logos\`).`);
+    });
+  }
+  if (circle.content !== "drawings") {
+    const without = items.filter((it) => !it.hidden && !it.logo && !logoFiles[it.id] && !(it.work && logoFiles[it.work])).map((it) => it.id || it.work);
+    if (without.length) notes.push(`Timeline items without a logo show their animated drawing: ${without.join(", ")}.`);
+  }
   const all = tl.all || {};
   if (all.hide !== undefined && !Array.isArray(all.hide)) errors.push("`timeline.all.hide` should be a list of work ids.");
   (Array.isArray(all.hide) ? all.hide : []).forEach((id) => { if (!ids.has(id)) notes.push(`All projects hides \`${id}\`, which is not in the works list (harmless).`); });

@@ -302,8 +302,8 @@
     ]
   },
   "timeline": {
-    "title": "Timeline",
-    "subtitle": "Selected works",
+    "title": "Selected Works",
+    "subtitle": "Timeline",
     "order": "listed",
     "perRow": "auto",
     "otherLabel": "",
@@ -316,6 +316,12 @@
       "hide": [
         "awards"
       ]
+    },
+    "circle": {
+      "style": "fill",
+      "color": "",
+      "content": "logos",
+      "logoColors": "auto"
     },
     "phases": [],
     "items": [
@@ -341,8 +347,8 @@
         "drop": 60
       },
       {
-        "id": "grad-works",
-        "title": "Grad Works",
+        "id": "graduate-studies",
+        "title": "Graduate Studies",
         "year": "2024-26",
         "lines": [
           "MS Design Technology",
@@ -368,8 +374,8 @@
         "drop": 40
       },
       {
-        "id": "under-grad-works",
-        "title": "Under Grad Works",
+        "id": "undergraduate-studies",
+        "title": "Undergraduate Studies",
         "year": "2014-2020",
         "lines": [
           "Academic and competition",

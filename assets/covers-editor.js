@@ -28,7 +28,7 @@
     { group: "Accent", path: "accent.opacity", label: "Opacity", min: 0, max: 100, step: 1, unit: "%", def: 1, k: 100 }
   ];
 
-  var st = { site: null, works: [], liveCovers: null, covers: null, style: "shelf", items: { shelf: [], contents: [], timeline: [] }, sel: { shelf: "default", contents: "default", timeline: "default" }, hist: [], future: [] };
+  var st = { site: null, works: [], logos: {}, liveCovers: null, covers: null, style: "shelf", items: { shelf: [], contents: [], timeline: [] }, sel: { shelf: "default", contents: "default", timeline: "default" }, hist: [], future: [] };
 
   function $(s, r) { return (r || document).querySelector(s); }
   function $$(s, r) { return [].slice.call((r || document).querySelectorAll(s)); }
@@ -91,7 +91,7 @@
     var seen = {}, out = [];
     function add(it, tag) {
       if (seen[it.id]) return; seen[it.id] = 1;
-      out.push({ id: it.id, title: it.title + (tag || ""), art: window.Covers.has(it.art) ? it.art : "web", n: out.length + 1, year: it.y ? it.y.label : "" });
+      out.push({ id: it.id, title: it.title + (tag || ""), art: window.Covers.has(it.art) ? it.art : "web", n: out.length + 1, year: it.y ? it.y.label : "", work: it.work || "", logo: it.logo || "" });
     }
     window.Timeline.resolve(site, works).list.forEach(function (it) { add(it); });
     window.Timeline.resolve(site, works, { all: true }).list.forEach(function (it) { add(it, " (All projects)"); });
@@ -111,8 +111,10 @@
     } catch (e) {}
     var q = new URLSearchParams(location.search).get("front");
     st.style = S.FRONTS.indexOf(q) > -1 ? q : S.liveFront(site);
-    return S.loadSite(site);
-  }).then(function (r) {
+    return Promise.all([S.loadSite(site), S.logos()]);
+  }).then(function (res) {
+    var r = res[0];
+    st.logos = res[1] || {};
     var site = st.site, byId = {};
     r.works.forEach(function (w) { byId[w.id] = w; });
     st.items.shelf = r.books.filter(function (it) { return it.shelf && it.shelf.art && window.Covers.has(it.shelf.art); })
@@ -174,10 +176,20 @@
   /* ---------- stage: every drawing of the chosen style, live ---------- */
   function figHTML(it, big) {
     if (st.style === "contents") return '<span class="c-ct' + (big ? " is-big" : "") + '"><span class="ct-fig"><span class="ct-block"></span><span class="ct-num">' + it.n + '.</span><canvas class="ct-canvas" data-art="' + attr(it.art) + '"></canvas></span></span>';
-    if (st.style === "timeline") return '<span class="c-tl' + (big ? " is-big" : "") + '"><span class="tl-dot"><canvas class="tl-canvas" data-art="' + attr(it.art) + '"></canvas></span></span>';
+    if (st.style === "timeline") return '<span class="c-tl' + (big ? " is-big" : "") + '"><span class="tl-dot">' + circleMark(it) + "</span></span>";
     return '<span class="c-book"><span class="art-cover"><span class="ac-title">' + esc(it.coverText) + "</span>" +
       '<canvas class="ac-canvas" data-art="' + attr(it.art) + '"></canvas>' +
       '<span class="ac-foot"><span class="ac-desc">' + esc(it.note) + '</span><span class="ac-tag">' + esc(it.meta) + "</span></span></span></span>";
+  }
+  /* the timeline circles: a logo from the logos folder, or the drawing (site.json timeline.circle) */
+  function circleConf() { return (st.site.timeline || {}).circle || {}; }
+  function logoSrc(it) { return circleConf().content === "drawings" || !window.Timeline ? "" : window.Timeline.logoOf(it, st.logos); }
+  function circleMark(it) {
+    var src = logoSrc(it);
+    if (!src) return '<canvas class="tl-canvas" data-art="' + attr(it.art) + '"></canvas>';
+    if (circleConf().logoColors === "original") return '<img class="tl-logo is-original" src="' + attr(src) + '" alt="">';
+    var url = S.abs(src, location.href).replace(/"/g, "%22");
+    return '<span class="tl-logo" style="' + attr('-webkit-mask-image:url("' + url + '");mask-image:url("' + url + '")') + '"></span>';
   }
   function hasOwn(id) { var o = place(st.style).items[id]; return !!o && Object.keys(tidy({ books: { x: o } }).books || {}).length > 0; }
   function drawStage() {
@@ -187,7 +199,8 @@
     var where = { shelf: "book covers", contents: "contents cards", timeline: "timeline circles" }[st.style];
     stage.innerHTML =
       '<p class="c-hint">Every drawing on the ' + where + ', animating as on the site. Click one to give it its own settings, or choose <strong>All</strong> on the left to change the default of this style. Use the theme buttons above to check each theme.</p>' +
-      '<div class="c-grid c-grid-' + st.style + '">' +
+      (st.style === "timeline" && Object.keys(st.logos).length && circleConf().content !== "drawings" ? '<p class="c-hint">The circles show logos from the <code>logos</code> folder; for them only size and position apply. Speed and lines are for the animated drawings.</p>' : "") +
+      '<div class="c-grid c-grid-' + st.style + (st.style === "timeline" ? " tl-look" + (circleConf().style === "outline" ? " is-outline" : "") : "") + '"' + (st.style === "timeline" && S.isHex(circleConf().color) ? ' style="--tl-color:' + circleConf().color + '"' : "") + ">" +
       (sel ? '<div class="c-card is-big" data-id="' + attr(sel.id) + '">' + figHTML(sel, true) + '<div class="c-big-info"><strong>' + esc(sel.title) + "</strong>Drawing: " + esc(sel.art) + ". The selected drawing at a large size; the grid below shows the size on the site.</div></div>" : "") +
       (items.length ? items.map(function (it) {
         return '<button type="button" class="c-card' + (it.id === selId ? " is-sel" : "") + '" data-id="' + attr(it.id) + '">' + figHTML(it) +
@@ -195,19 +208,18 @@
           '<span class="c-sub">' + esc(it.art) + (it.year ? " · " + it.year : "") + "</span></button>";
       }).join("") : '<p class="m-muted">Nothing with a drawing here yet.</p>') + "</div>";
     $$(".c-card", stage).forEach(function (card, i) {
-      var c = $("canvas", card), id = card.dataset.id, cs = styleOf(id);
+      var c = $("canvas, .tl-logo", card), id = card.dataset.id, cs = styleOf(id);
       S.applyCoverBox(c, cs);
-      window.Covers.mount(c, c.dataset.art, i, cs);
-      window.Covers.activate(c);
+      if (c.tagName === "CANVAS") { window.Covers.mount(c, c.dataset.art, i, cs); window.Covers.activate(c); }
       if (!card.classList.contains("is-big")) card.onclick = function () { select(id); };
     });
     markStyles();
   }
   function applyAll() {
     $$(".c-card").forEach(function (card) {
-      var c = $("canvas", card), cs = styleOf(card.dataset.id);
+      var c = $("canvas, .tl-logo", card), cs = styleOf(card.dataset.id);
       S.applyCoverBox(c, cs);
-      window.Covers.setStyle(c, cs);
+      if (c.tagName === "CANVAS") window.Covers.setStyle(c, cs);
     });
     $$(".c-card:not(.is-big)").forEach(function (card) {
       var has = hasOwn(card.dataset.id), name = $(".c-name", card), tag = $(".c-own", name);

@@ -1,0 +1,32 @@
+{
+  "note": "Written by tools/images.py logos. The logo file for each timeline item or work id (logos/<id>.svg); the timeline circles show these.",
+  "files": {
+    "architects-center": "logos/architects-center.svg",
+    "ari-office": "logos/ari-office.svg",
+    "awards": "logos/awards.svg",
+    "fabrication-works": "logos/fabrication-works.svg",
+    "flipbook": "logos/flipbook.svg",
+    "golf-hotel": "logos/golf-hotel.svg",
+    "graduate-studies": "logos/graduate-studies.svg",
+    "grasshopper-collection": "logos/grasshopper-collection.svg",
+    "gulshan-restaurant": "logos/gulshan-restaurant.svg",
+    "handloom-dwelling": "logos/handloom-dwelling.svg",
+    "hasan-residence": "logos/hasan-residence.svg",
+    "ida-interior": "logos/ida-interior.svg",
+    "kybele": "logos/kybele.svg",
+    "lego-city": "logos/lego-city.svg",
+    "mazharul-residence": "logos/mazharul-residence.svg",
+    "metal-roofing": "logos/metal-roofing.svg",
+    "natural-healing": "logos/natural-healing.svg",
+    "parametric-screening": "logos/parametric-screening.svg",
+    "sentience": "logos/sentience.svg",
+    "shakharia-residence": "logos/shakharia-residence.svg",
+    "simulation-workflows": "logos/simulation-workflows.svg",
+    "space-under-flyover": "logos/space-under-flyover.svg",
+    "sundar-bari": "logos/sundar-bari.svg",
+    "target2plan": "logos/target2plan.svg",
+    "transport-visualization": "logos/transport-visualization.svg",
+    "undergraduate-studies": "logos/undergraduate-studies.svg",
+    "workshop-sessions": "logos/workshop-sessions.svg"
+  }
+}

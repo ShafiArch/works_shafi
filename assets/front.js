@@ -48,8 +48,10 @@
   function draw(site, forced, v) {
     var mine = ++seq;
     current = site;
-    return S.loadSite(site).then(function (r) {
+    return Promise.all([S.loadSite(site), S.logos()]).then(function (res) {
+      var r = res[0], logos = res[1];
       if (mine !== seq) return;                       // a newer draft arrived meanwhile
+      S.applyAccent(site);
       if (view) { view.destroy(); view = null; }
       style = S.FRONTS.indexOf(forced) > -1 ? forced : S.frontStyle(site);
       Object.keys(roots).forEach(function (k) { var el = root(k); if (el) el.hidden = k !== style; });
@@ -57,7 +59,7 @@
       document.title = site.name + (site.tagline ? ", " + site.tagline : "");
       var pick = PREVIEW ? function (i, mode) { window.parent.postMessage({ type: "works-front-pick", front: style, index: i, view: mode || "front" }, location.origin); } : null;
       if (style === "contents" && window.Contents) view = window.Contents.build(root("contents"), site, r.works, new URLSearchParams(location.search).get("group"), { onPick: pick });
-      else if (style === "timeline" && window.Timeline) view = window.Timeline.build(root("timeline"), site, r.works, { onPick: pick, view: v || addressView(), navigate: PREVIEW ? null : navigate });
+      else if (style === "timeline" && window.Timeline) view = window.Timeline.build(root("timeline"), site, r.works, { onPick: pick, view: v || addressView(), navigate: PREVIEW ? null : navigate, logos: logos });
       else view = window.Shelf.build(root("shelf"), site, r.books, { onPick: pick, still: PREVIEW });
       buildIndex(site.showIndex !== false ? r.works : []);
     });

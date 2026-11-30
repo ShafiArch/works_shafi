@@ -29,7 +29,7 @@
   var BRANCH = "main", repoName = "", sha = null, shaAt = 0, tree = null;
   var LOCAL = !/\.github\.io$/i.test(location.hostname);
   var MARK = "<!-- works-commit:v1 -->", MAX_URL = 7800;
-  var TOOL_NAMES = { site: "site manager", layout: "layout editor", covers: "cover animation", book: "book effect" };
+  var TOOL_NAMES = { site: "site manager", layout: "layout editor", covers: "cover animation", book: "book effect", texts: "text editor" };
 
   function guess() {
     var m = location.hostname.match(/^([^.]+)\.github\.io$/i), seg = location.pathname.split("/")[1];
