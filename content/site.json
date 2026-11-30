@@ -403,7 +403,7 @@
     ],
     "circle": {
       "style": "outline",
-      "color": "#8a8a85",
+      "color": "#c7c7c7",
       "content": "logos",
       "logoColors": "auto"
     }
