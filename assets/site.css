@@ -492,7 +492,8 @@ a.ct-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px;
 .tl-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .tl-row { margin-top: clamp(40px, 7vh, 76px); }
 .tl-row + .tl-row { margin-top: clamp(40px, 6vh, 64px); }
-.tl-years, .tl-bars, .tl-items { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+/* the projects share the row, or sit --step apart (site.json timeline.spacing; narrower only when the screen is) */
+.tl-years, .tl-bars, .tl-items { display: grid; grid-template-columns: repeat(var(--n), minmax(0, var(--step, 1fr))); }
 .tl-year { margin-right: clamp(10px, 1.2vw, 18px); padding-bottom: 7px; border-bottom: 2px solid var(--tl-color, var(--accent)); font-weight: 700; font-size: clamp(13px, 1.05vw, 15px); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tl-year.is-blank { border-bottom-color: transparent; }
 .tl-bars { margin-top: 12px; }
@@ -502,7 +503,7 @@ a.ct-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px;
 .tl-bars.has-label .tl-bar { height: clamp(16px, 1.6vw, 22px); }
 .tl-items { align-items: start; }
 .tl-item { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding-right: clamp(12px, 1.6vw, 24px); color: inherit; text-decoration: none; }
-.tl-stem { display: block; width: 0; height: var(--drop); margin-left: calc(var(--size) / 2 - 0.75px); border-left: 1.5px dashed var(--tl-color, var(--accent)); }
+.tl-stem { display: block; width: 0; height: var(--drop); margin-left: calc(var(--size) / 2 - 0.75px); border-left: 1.5px dashed var(--tl-color, var(--accent)); opacity: var(--tl-line, 1); }
 .tl-dot { position: relative; display: block; flex: none; width: var(--size); height: var(--size); border-radius: 50%; overflow: hidden; background: var(--tl-fill, var(--accent)); container-type: inline-size; transition: transform 0.35s var(--ease); }
 .tl-look.is-outline .tl-dot { box-shadow: inset 0 0 0 1.5px var(--tl-color); }
 /* a small line drawing in the middle of the circle (outlines only; size, x and y from the Cover animation tool) */

@@ -14,12 +14,15 @@
      "title": "Timeline", "subtitle": "Selected works",
      "order": "listed",                   // as arranged; or "newest", "oldest" (by year)
      "perRow": "auto",                    // or 2 to 10: most items in one row
+     "spacing": "auto",                   // the projects share the width; or 120 to 400: px from one
+                                          // project to the next on a wide screen (every view; phones share the width)
      "otherLabel": "",                    // the year heading for items without a year ("" shows none)
      "allButton": "All projects",         // the button to the All projects view ("" hides it)
      "circle": { "style": "fill",         // or "outline": a ring, the logo in the ring's colour
                  "color": "",             // "#2f5fc4"; empty uses the accent
                  "content": "logos",      // logos from the logos folder, or "drawings" (animated)
                  "logoColors": "auto" },  // "auto" recolours a logo to suit the circle; "original" keeps its own
+     "line": { "opacity": 1 },            // the dashed lines from the bar to the circles: 1 solid, 0 hidden
      "all": { "title": "All projects", "subtitle": "...", "order": "newest",
               "otherLabel": "Other works", "hide": ["awards"] },   // works left out of All projects
      "phases": [{ "label": "MS Design Technology, UW", "from": 2024, "to": 2026 }],
@@ -45,6 +48,21 @@
   var AUTO = [18, 96, 46, 128, 30, 74, 110, 56];      // the stagger, in px on a wide screen
   var AUTO_SIZE = ["m", "s", "l", "s", "m", "l", "s", "m"];   // circles in the All projects view
   var MIN_COL = 150;                                   // narrowest column, px
+  var SPACING = [120, 400];                            // a set spacing, px from one project to the next
+  var WRAP = 1560;                                     // widest timeline when the projects share the width (.tl-wrap, site.css)
+
+  /* "auto" (or nothing) -> 0, the projects share the width; a number -> px, kept within SPACING */
+  function spacingOf(v) {
+    var n = parseFloat(v);
+    return isNaN(n) ? 0 : Math.max(SPACING[0], Math.min(SPACING[1], n));
+  }
+  /* the lines from the bar: { "opacity": 0.6 } -> 0.6; 60 also reads as 60% */
+  function opacityOf(l) {
+    var n = parseFloat(l && typeof l === "object" ? l.opacity : l);
+    if (isNaN(n)) return 1;
+    if (n > 1) n /= 100;
+    return Math.max(0, Math.min(1, n));
+  }
 
   function external(w) { return w && w.kind === "link" && w.open === "tab" ? S.linkAttrs(w.href) : ""; }
   function textLines(v) { return (Array.isArray(v) ? v : []).filter(function (l) { return l != null && String(l).trim(); }).map(String); }
@@ -135,12 +153,14 @@
         subtitle: view.group ? (g ? textLines(g.lines).join(", ") : "") : all.subtitle != null ? all.subtitle : "Every work, newest first",
         otherLabel: all.otherLabel != null ? all.otherLabel : "Other works",
         phases: conf.phases || [], perRow: all.perRow, circle: conf.circle || {},
+        spacing: spacingOf(conf.spacing), line: opacityOf(conf.line),
         list: sortBy(list, all.order || "newest")
       };
     }
     var items = (conf.items || []).map(function (it, k) { return fromItem(it, k, byId); }).filter(Boolean);
     return { mode: "front", found: true, title: conf.title || "Timeline", subtitle: conf.subtitle || "", otherLabel: conf.otherLabel || "",
-      phases: conf.phases || [], perRow: conf.perRow, circle: conf.circle || {}, list: sortBy(items, conf.order || "listed") };
+      phases: conf.phases || [], perRow: conf.perRow, circle: conf.circle || {}, spacing: spacingOf(conf.spacing), line: opacityOf(conf.line),
+      list: sortBy(items, conf.order || "listed") };
   }
 
   function phaseOf(phases, y) {
@@ -177,7 +197,7 @@
       else bars.push({ ph: ph, label: ph ? ph.label || "" : "", span: sg.span });
     });
     var labelled = bars.some(function (b) { return b.label; });
-    return '<div class="tl-row" style="--n:' + n + '">' +
+    return '<div class="tl-row" style="--n:' + n + (fit.step ? ";--step:" + fit.step + "px" : "") + '">' +
       '<div class="tl-years">' + segs.map(function (sg) { return '<span class="tl-year' + (sg.label ? "" : " is-blank") + '" style="grid-column:span ' + sg.span + '">' + esc(sg.label) + "</span>"; }).join("") + "</div>" +
       '<div class="tl-bars' + (labelled ? " has-label" : "") + '" aria-hidden="true">' + bars.map(function (b) { return '<span class="tl-bar" style="grid-column:span ' + b.span + '"><span>' + esc(b.label) + "</span></span>"; }).join("") + "</div>" +
       '<div class="tl-items">' + row.map(function (it, j) {
@@ -202,9 +222,12 @@
   function build(root, site, works, opts) {
     opts = opts || {};
     document.body.classList.add("front-timeline");
-    var conf = site.timeline || {}, R = resolve(site, works, opts.view), list = R.list, canvases = [], cols = 0, io = null, sel = null;
+    var conf = site.timeline || {}, R = resolve(site, works, opts.view), list = R.list, canvases = [], drawn = "", io = null, sel = null;
     R.logos = opts.logos || {};
-    var look = R.circle.style === "outline" ? " is-outline" : "", color = S.isHex(R.circle.color) ? ' style="--tl-color:' + R.circle.color + '"' : "";
+    var look = R.circle.style === "outline" ? " is-outline" : "", vars = [];
+    if (S.isHex(R.circle.color)) vars.push("--tl-color:" + R.circle.color);
+    if (R.line < 1) vars.push("--tl-line:" + R.line);
+    var color = vars.length ? ' style="' + vars.join(";") + '"' : "";
     var button = conf.allButton != null ? conf.allButton : "All projects", count = resolve(site, works, { all: true }).list.length;
     var allLink = button && count ? '<a class="tl-all" href="index.html?all=1" data-view="all">' + esc(button) + ' <span class="tl-all-n">' + count + '</span><span class="tl-all-arrow" aria-hidden="true">&#8594;</span></a>' : "";
     root.innerHTML = '<div class="tl-wrap tl-look tl-is-' + R.mode + look + '"' + color + '><header class="tl-head"><div class="tl-head-text">' +
@@ -212,7 +235,7 @@
       "<h1>" + esc(R.title) + "</h1>" + (R.subtitle ? "<p>" + esc(R.subtitle) + "</p>" : "") + "</div>" +
       (R.mode !== "all" ? allLink : "") + '</header><div class="tl-rows"></div></div>';
     if (R.mode !== "front") document.title = R.title + " · " + site.name;
-    var rows = root.querySelector(".tl-rows");
+    var wrap = root.querySelector(".tl-wrap"), rows = root.querySelector(".tl-rows");
     if (!list.length) {
       rows.innerHTML = '<p class="load-error">' + (!R.found ? 'This group is not on the timeline any more. <a href="index.html" data-view="front">Back to the timeline</a>.'
         : R.mode === "front" ? "Nothing on the timeline yet. Add items in the layout editor, Timeline." : "No works here yet.") + "</p>";
@@ -223,16 +246,29 @@
       if (window.Covers) canvases.forEach(function (c) { window.Covers.unmount(c); });
       canvases = [];
     }
+    /* the width inside the page margins */
+    function room() {
+      var cs = getComputedStyle(root), w = root.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+      return w > 0 ? w : 1200;
+    }
     function draw(force) {
       if (!list.length) return;
-      var W = rows.clientWidth || root.clientWidth || 1200, narrow = W < 560;
-      var n = Math.max(2, Math.floor(W / MIN_COL)), max = parseInt(R.perRow, 10);
+      var full = room(), narrow = full < 560, k = narrow ? 0.72 : full < 900 ? 0.86 : 1;
+      // a set spacing: px from one project to the next, smaller on tablets; phones share the width.
+      // It may use the whole width between the margins; shared, the timeline stops at WRAP.
+      var step = R.spacing && !narrow ? Math.round(R.spacing * k) : 0, W = step ? full : Math.min(full, WRAP);
+      var n = Math.max(2, Math.floor(W / (step || MIN_COL))), max = parseInt(R.perRow, 10);
       if (max >= 2 && max <= 10) n = Math.min(n, max);
       n = Math.min(n, list.length);
       n = Math.ceil(list.length / Math.ceil(list.length / n));         // even rows
-      if (n === cols && !force) return;
-      cols = n; unmount();
-      var fit = { k: narrow ? 0.72 : W < 900 ? 0.86 : 1, narrow: narrow }, html = "";
+      // the spacing shown, in px on a wide screen (the layout editor starts its slider here)
+      wrap.setAttribute("data-step", narrow ? "" : String(step ? R.spacing : Math.floor(W / n / k)));
+      var key = n + "/" + step + "/" + k;
+      if (key === drawn && !force) return;
+      drawn = key; unmount();
+      // with a set spacing the timeline, title and button included, is as wide as its rows, centred
+      wrap.style.maxWidth = step ? Math.max(n * step, 480) + "px" : "";
+      var fit = { k: k, narrow: narrow, step: step }, html = "";
       for (var i = 0; i < list.length; i += n) html += rowHTML(list.slice(i, i + n), n, R, fit, i);
       rows.innerHTML = html;
       if (sel != null) mark(sel);
@@ -292,5 +328,5 @@
     };
   }
 
-  window.Timeline = { build: build, resolve: resolve, years: years, groupOf: groupOf, logoOf: logoOf, SIZES: SIZES, DROPS: DROPS };
+  window.Timeline = { build: build, resolve: resolve, years: years, groupOf: groupOf, logoOf: logoOf, lineOpacity: opacityOf, SIZES: SIZES, DROPS: DROPS, SPACING: SPACING };
 })();

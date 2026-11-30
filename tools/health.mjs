@@ -125,6 +125,12 @@ if (site) {
   if (circle.style && !["fill", "outline"].includes(circle.style)) warnings.push(`The timeline circle style is \`${circle.style}\`; use fill or outline.`);
   if (circle.color && !HEX.test(circle.color)) errors.push(`The timeline circle colour \`${circle.color}\` is not a colour like #c4512f.`);
   if (circle.content && !["logos", "drawings"].includes(circle.content)) warnings.push(`The timeline circles show \`${circle.content}\`; use logos or drawings.`);
+  if (tl.spacing !== undefined && tl.spacing !== "auto" && !(Number(tl.spacing) >= 120 && Number(tl.spacing) <= 400)) warnings.push(`The timeline spacing is \`${tl.spacing}\`; use auto, or a number of pixels from 120 to 400.`);
+  if (tl.line !== undefined) {
+    const isObj = tl.line && typeof tl.line === "object" && !Array.isArray(tl.line), op = isObj ? tl.line.opacity : undefined;
+    if (!isObj) warnings.push("`timeline.line` should look like { \"opacity\": 0.6 }.");
+    else if (op !== undefined && !(typeof op === "number" && op >= 0 && op <= 1)) warnings.push(`The timeline line opacity is \`${op}\`; use a number from 0 (hidden) to 1 (solid).`);
+  }
   if (site.accent !== undefined) {
     if (!site.accent || typeof site.accent !== "object" || Array.isArray(site.accent)) errors.push("`accent` in `content/site.json` should be one colour per theme, such as { \"trace\": \"#c4512f\" }.");
     else Object.entries(site.accent).forEach(([th, c]) => { if (!HEX.test(String(c))) errors.push(`The accent colour for \`${th}\` is \`${c}\`, not a colour like #c4512f.`); if (!exists(`themes/${th}.css`)) warnings.push(`There is an accent colour for \`${th}\`, which is not a theme.`); });

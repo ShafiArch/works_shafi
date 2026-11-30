@@ -17,6 +17,7 @@
   var IMG_EXT = /\.(webp|jpe?g|png|gif|avif|svg)$/i;
 
   var DEVICES = [
+    { id: "wide", label: "Wide screen", w: 1920, h: 1080 },
     { id: "desktop", label: "Desktop", w: 1440, h: 900 },
     { id: "laptop", label: "Laptop", w: 1280, h: 800 },
     { id: "half", label: "Half screen", w: 960, h: 1000 },
@@ -318,7 +319,7 @@
   });
   function fitFrame() {
     if (st.mode === "home") return;
-    var d = DEVICES.filter(function (x) { return x.id === st.device; })[0] || DEVICES[0];
+    var d = DEVICES.filter(function (x) { return x.id === st.device; })[0] || DEVICES[1];
     $$("[data-device]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.device === d.id)); });
     var stage = $("[data-stage]"), frame = $("[data-frame]"), iframe = $("[data-preview]");
     var availW = stage.clientWidth - 48, availH = stage.clientHeight - 84;
@@ -503,6 +504,7 @@
       '<div class="m-grid2">' + fld("Title", '<input data-tl="title" value="' + attr(conf.title) + '" placeholder="Timeline">') + fld("Line under the title", '<input data-tl="subtitle" value="' + attr(conf.subtitle) + '" placeholder="Selected works">') + "</div>" +
       fld("Order", seg("tl-order", [["listed", "As listed"], ["newest", "Newest first"], ["oldest", "Oldest first"]], order), "As listed keeps the order below (drag to change). The others sort by year: newest by the last year of a range, oldest by the first.") +
       fld("Items in a row, at most", seg("tl-perRow", [["auto", "Auto"], [4, "4"], [5, "5"], [6, "6"], [7, "7"], [8, "8"]], conf.perRow || "auto"), "Auto fits the screen and keeps rows even: seven in one row on a wide screen, two on a phone.") +
+      spacingField(conf) +
       fld("Year heading for items without a year", '<input data-tl="otherLabel" value="' + attr(conf.otherLabel) + '" placeholder="None">', "Empty shows no heading over them.") +
       '<label class="m-check"><input type="checkbox" data-tl-btn' + (conf.allButton === "" ? "" : " checked") + "> A button to All projects, top right</label>" +
       (conf.allButton === "" ? "" : fld("Button text", '<input data-tl="allButton" value="' + attr(conf.allButton) + '" placeholder="All projects">')) + "</div>" +
@@ -540,13 +542,34 @@
   }
   function circlesSection(conf) {
     var c = conf.circle || {}, n = Object.keys(st.logos).length, logos = c.content !== "drawings";
-    return '<div class="l-sec"><h3 class="l-h3">Circles</h3>' +
+    var op = Math.round(window.Timeline.lineOpacity(conf.line) * 100);
+    return '<div class="l-sec"><h3 class="l-h3">Circles and lines</h3>' +
       fld("Style", seg("tl-cstyle", [["fill", "Filled"], ["outline", "Outline"]], c.style === "outline" ? "outline" : "fill"), "Filled: the logo in the page colour. Outline: a ring, with the logo in the ring's colour.") +
       fld("Colour", swatches("tlc", CIRCLES, S.isHex(c.color) ? c.color : "", true), "For the circles, their lines and the year marks. Accent follows the accent colour (For every style, below).") +
+      fld("Line opacity", '<div class="l-drop"><input type="range" min="0" max="100" step="5" data-tl-line value="' + op + '" aria-label="Line opacity">' +
+        '<span class="l-unit"><input type="number" min="0" max="100" data-tl-linen value="' + op + '" aria-label="Percent"> %</span></div>',
+        "The dashed lines from the bar down to the circles: 100% is solid, lower fades them, 0 hides them.") +
       fld("Inside the circles", seg("tl-ccontent", [["logos", "Logos"], ["drawings", "Animated drawings"]], logos ? "logos" : "drawings"),
         logos ? n + ' logos in the <code>logos</code> folder of the repository, one per item or work: <code>logos/kybele.svg</code>. To use your own, replace a file with your design under the same name (SVG or PNG, transparent background). An item without a logo shows its animated drawing.' : "The animated line drawings, as on the book covers.") +
       (logos ? fld("Logo colours", seg("tl-clogo", [["auto", "Match the circle"], ["original", "As designed"]], c.logoColors === "original" ? "original" : "auto"),
         "Match the circle uses each logo as a stencil, so one design works filled, outlined and in every theme. As designed keeps the file's own colours.") : "") + "</div>";
+  }
+  /* the spacing the preview shows now, in px on a wide screen (written there by assets/timeline.js),
+     so that leaving Fill the width starts where the page already is */
+  function shownSpacing() {
+    var R = window.Timeline.SPACING;
+    try {
+      var w = $("[data-preview]").contentDocument.querySelector(".tl-wrap"), v = w ? parseFloat(w.getAttribute("data-step")) : NaN;
+      if (v > 0) return Math.max(R[0], Math.min(R[1], Math.floor(v)));
+    } catch (e) {}
+    return 200;
+  }
+  function spacingField(conf) {
+    var R = window.Timeline.SPACING, v = parseFloat(conf.spacing), fill = isNaN(v), px = fill ? "" : Math.max(R[0], Math.min(R[1], Math.round(v)));
+    return fld("Spacing between projects", '<div class="l-drop"><input type="range" min="' + R[0] + '" max="' + R[1] + '" step="1" data-tl-space value="' + (fill ? shownSpacing() : px) + '"' + (fill ? ' class="is-auto"' : "") + ' aria-label="Spacing between projects">' +
+      '<span class="l-unit"><input type="number" min="' + R[0] + '" max="' + R[1] + '" data-tl-spacen value="' + attr(px) + '" placeholder="fill" aria-label="Pixels"> px</span>' +
+      '<label class="m-check"><input type="checkbox" data-tl-spacefill' + (fill ? " checked" : "") + "> Fill the width</label></div>",
+      "From one project to the next, in px on a wide screen. Fill the width spreads them across the page. A set spacing centres the timeline at the width it needs, title and button included; projects that do not fit start a new row. Phones always fill the width, and All projects uses the same spacing. Wide screen (above the preview) shows a 1920 px screen.");
   }
   function itemArt(it, w) { return it.art || (w && w.art) || (Array.isArray(it.works) ? "graph" : "web"); }
   function logoField(it, w) {
@@ -789,6 +812,42 @@
     $$("[data-tlc]", side).forEach(function (b) { b.onclick = function () { change(function (s) { circle(s).color = b.dataset.tlc; }); }; });
     var tlcPick = $("[data-tlc-pick]", side);
     if (tlcPick) { tlcPick.oninput = function () { change(function (s) { circle(s).color = tlcPick.value.toLowerCase(); }, { typing: "tlc" }); }; tlcPick.onchange = function () { drawSide(); }; }
+    // spacing between projects: a slider and a number, or Fill the width (no "spacing" key)
+    var SP = window.Timeline.SPACING, spr = $("[data-tl-space]", side), spn = $("[data-tl-spacen]", side), spf = $("[data-tl-spacefill]", side);
+    function setSpacing(v, from) {
+      v = Math.max(SP[0], Math.min(SP[1], Math.round(v)));
+      change(function (s) { s.timeline.spacing = v; }, { typing: "tl:spacing" });
+      if (from !== "range") spr.value = v;
+      if (from !== "num") spn.value = v;
+      spr.classList.remove("is-auto"); spf.checked = false;
+    }
+    if (spr) { spr.oninput = function () { setSpacing(+spr.value, "range"); }; spr.onchange = function () { typing = null; }; }   // one drag, one undo step
+    if (spn) {
+      spn.oninput = function () { var v = parseFloat(spn.value); if (v >= SP[0] && v <= SP[1]) setSpacing(v, "num"); };
+      spn.onchange = function () {   // typed out of range: kept within it; emptied: fill the width
+        var v = parseFloat(spn.value);
+        if (isNaN(v)) change(function (s) { delete s.timeline.spacing; });
+        else { setSpacing(v); typing = null; drawSide(); }
+      };
+    }
+    if (spf) spf.onchange = function () { var v = shownSpacing(); change(function (s) { if (spf.checked) delete s.timeline.spacing; else s.timeline.spacing = v; }); };
+    // line opacity, in % here and 0 to 1 in site.json; 100% leaves no "line" key
+    var lnr = $("[data-tl-line]", side), lnn = $("[data-tl-linen]", side);
+    function setLine(v, from) {
+      v = Math.max(0, Math.min(100, Math.round(v)));
+      change(function (s) {
+        var t = s.timeline, l = t.line && typeof t.line === "object" ? t.line : {};
+        if (v >= 100) delete l.opacity; else l.opacity = v / 100;
+        if (Object.keys(l).length) t.line = l; else delete t.line;
+      }, { typing: "tl:line" });
+      if (from !== "range") lnr.value = v;
+      if (from !== "num") lnn.value = v;
+    }
+    if (lnr) { lnr.oninput = function () { setLine(+lnr.value, "range"); }; lnr.onchange = function () { typing = null; }; }
+    if (lnn) {
+      lnn.oninput = function () { var v = parseFloat(lnn.value); if (v >= 0 && v <= 100) setLine(v, "num"); };
+      lnn.onchange = function () { var v = parseFloat(lnn.value); setLine(isNaN(v) ? 100 : v); typing = null; drawSide(); };
+    }
     var dr = $("[data-ti-drop]", side), dn = $("[data-ti-dropn]", side), da = $("[data-ti-dropauto]", side);
     function setDrop(v, from) {
       v = Math.max(0, Math.min(600, Math.round(v)));
@@ -797,7 +856,7 @@
       if (from !== "num") dn.value = v;
       dr.classList.remove("is-auto"); da.checked = false;
     }
-    if (dr) dr.oninput = function () { setDrop(+dr.value, "range"); };
+    if (dr) { dr.oninput = function () { setDrop(+dr.value, "range"); }; dr.onchange = function () { typing = null; }; }
     if (dn) dn.oninput = function () { var v = parseFloat(dn.value); if (!isNaN(v)) setDrop(v, "num"); };
     if (da) da.onchange = function () { change(function (s) { var it = cur(s); if (da.checked) delete it.drop; else it.drop = +dr.value || 60; }); };
     var th = $("[data-tlhide]", side);
