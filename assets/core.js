@@ -131,6 +131,13 @@
   }
   window.addEventListener("site-theme", function () { applyAccent(); });
 
+  /* The editor pages (page-layout) fill the window and scroll only inside their panels.
+     If anything scrolls such a page anyway, put it back, so the top bar is never lost. */
+  window.addEventListener("scroll", function () {
+    var b = document.body;
+    if (b && b.classList.contains("page-layout") && (window.scrollY || window.scrollX) && getComputedStyle(b).overflowY === "hidden") window.scrollTo(0, 0);
+  }, { passive: true });
+
   /* The logos for the timeline circles: content/logos.json, written by
      tools/images.py logos from the files in logos/. Resolves to { "<id>": "logos/<id>.svg" }. */
   var logoList = null;

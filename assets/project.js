@@ -190,7 +190,8 @@
       if (e.data.type === "works-layout-select") {
         selected = e.data.index; markSelected();
         var el = document.querySelector('[data-block="' + selected + '"]');
-        if (el && e.data.scroll) el.scrollIntoView({ behavior: "smooth", block: "center" });
+        // this window only: scrollIntoView would also scroll the layout editor around its preview
+        if (el && e.data.scroll) { var r = el.getBoundingClientRect(); window.scrollTo({ top: Math.max(0, window.scrollY + r.top - Math.max(16, (innerHeight - r.height) / 2)), behavior: "smooth" }); }
       }
     });
     document.addEventListener("click", function (e) {

@@ -275,7 +275,14 @@
     window.addEventListener("site-theme", onTheme);
     return {
       mode: R.mode,
-      select: function (k) { sel = k; mark(k); var el = rows.querySelector('.tl-item[data-k="' + k + '"]'); if (el && opts.scroll !== false) el.scrollIntoView({ block: "nearest", behavior: "smooth" }); },
+      select: function (k) {
+        sel = k; mark(k);
+        var el = rows.querySelector('.tl-item[data-k="' + k + '"]');
+        if (!el || opts.scroll === false) return;
+        // this window only: scrollIntoView would also scroll a tool around its preview
+        var r = el.getBoundingClientRect();
+        if (r.top < 0 || r.bottom > innerHeight) window.scrollTo({ top: Math.max(0, window.scrollY + r.top - Math.max(16, (innerHeight - r.height) / 2)), behavior: "smooth" });
+      },
       destroy: function () {
         window.removeEventListener("resize", onResize);
         window.removeEventListener("site-theme", onTheme);

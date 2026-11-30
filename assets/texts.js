@@ -35,8 +35,8 @@
     st.slugs = st.slugs.filter(function (s) { return st.live[s]; });
     var saved = null;
     try { saved = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); } catch (e) {}
-    st.draftSite = saved && saved.site ? saved.site : clone(st.site);
-    st.slugs.forEach(function (s) { st.draft[s] = saved && saved.projects && saved.projects[s] ? saved.projects[s] : clone(st.live[s]); });
+    return restore(saved);
+  }).then(function () {
     var q = new URLSearchParams(location.search).get("p");
     if (q && st.slugs.indexOf(q) > -1) st.sec = "p:" + q;
     wireTop(); render();
@@ -44,6 +44,21 @@
   }).catch(function (err) {
     $("[data-main]").innerHTML = '<p class="m-error">Could not load the site (' + esc(err.message) + "). Open this page from the published site or a local server.</p>";
   });
+
+  /* a draft from an earlier visit: its changes applied over what is on GitHub now */
+  function restore(saved) {
+    st.draftSite = clone(st.site);
+    st.slugs.forEach(function (s) { st.draft[s] = clone(st.live[s]); });
+    if (!saved) return Promise.resolve();
+    function one(path, mine, base, now, put) {
+      if (!mine) return null;
+      if (base && pretty(base) === pretty(now)) { put(mine); return null; }
+      return (base ? Promise.resolve(base) : window.Repo.findBase(path, mine)).then(function (b) { put(b ? window.Repo.rebase(b, mine, now).value : mine); });
+    }
+    var jobs = [one("content/site.json", saved.site, saved.base, st.site, function (v) { st.draftSite = v; })];
+    st.slugs.forEach(function (s) { jobs.push(one("projects/" + s + "/project.json", saved.projects && saved.projects[s], saved.bases && saved.bases[s], st.live[s], function (v) { st.draft[s] = v; })); });
+    return Promise.all(jobs);
+  }
 
   /* ---------- documents and paths ---------- */
   function doc(d) { return d === "site" ? st.draftSite : st.draft[d]; }
@@ -243,9 +258,10 @@
 
   /* ---------- draft, status, saving ---------- */
   function saveDraft() {
-    var projects = {};
-    changedDocs().forEach(function (d) { if (d !== "site") projects[d] = st.draft[d]; });
-    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ site: changedDocs().indexOf("site") > -1 ? st.draftSite : null, projects: projects })); } catch (e) {}
+    var projects = {}, bases = {}, docs = changedDocs(), site = docs.indexOf("site") > -1;
+    docs.forEach(function (d) { if (d !== "site") { projects[d] = st.draft[d]; bases[d] = st.live[d]; } });
+    // each draft keeps the published version it started from (see restore)
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ site: site ? st.draftSite : null, base: site ? st.site : null, projects: projects, bases: bases })); } catch (e) {}
     status();
   }
   function status() {

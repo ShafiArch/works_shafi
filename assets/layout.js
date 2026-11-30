@@ -82,8 +82,37 @@
     st.slugs = st.slugs.filter(function (s) { return st.live[s]; });
     var saved = null;
     try { saved = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); } catch (e) {}
-    st.draftSite = saved && saved.site ? saved.site : clone(st.site);
-    st.slugs.forEach(function (s) { st.draft[s] = saved && saved.drafts && saved.drafts[s] ? saved.drafts[s] : clone(st.live[s]); });
+    return restoreDrafts(saved).then(function (note) { started(saved, note); });
+  }).catch(function (err) {
+    $("[data-home-view]").hidden = false;
+    $("[data-home-view]").innerHTML = '<p class="m-error">Could not load the site (' + esc(err.message) + "). Open this page from the published site or a local server.</p>";
+  });
+
+  /* A draft from an earlier visit keeps only what you changed, applied over what is on GitHub
+     now: the site may have changed meanwhile (another tool, a commit), and an old draft must not
+     bring back what was there before. Drafts remember the version they started from; older ones
+     find it among the recent versions on GitHub. */
+  function restoreDrafts(saved) {
+    st.draftSite = clone(st.site);
+    st.slugs.forEach(function (s) { st.draft[s] = clone(st.live[s]); });
+    if (!saved) return Promise.resolve("");
+    var moved = false, kept = [];
+    function one(path, mine, base, now, put) {
+      if (!mine) return null;
+      if (base && pretty(base) === pretty(now)) { put(mine); return null; }
+      return (base ? Promise.resolve(base) : window.Repo.findBase(path, mine)).then(function (b) {
+        if (!b) { put(mine); return; }
+        var r = window.Repo.rebase(b, mine, now);
+        put(r.value); moved = true; kept = kept.concat(r.conflicts);
+      });
+    }
+    var jobs = [one("content/site.json", saved.site, saved.base, st.site, function (v) { st.draftSite = v; })];
+    st.slugs.forEach(function (s) { jobs.push(one("projects/" + s + "/project.json", saved.drafts && saved.drafts[s], saved.bases && saved.bases[s], st.live[s], function (v) { st.draft[s] = v; })); });
+    return Promise.all(jobs).then(function () {
+      return moved ? "Restored your unsaved changes over the newest version from GitHub" + (kept.length ? "; yours kept where both changed (" + kept.slice(0, 3).join(", ") + (kept.length > 3 ? " and more" : "") + ")" : "") : "";
+    });
+  }
+  function started(saved, note) {
     st.device = saved && saved.device || "desktop";
     st.tlView = saved && saved.tlView === "all" ? "all" : "front";
     if (saved && saved.front) st.front = saved.front;
@@ -92,19 +121,17 @@
     if (isFront(f)) openFront(f);
     else if (p && st.slugs.indexOf(p) > -1) openProject(p);
     else showHome();
-    if (siteChanged() || changedSlugs().length) toast("Restored your unsaved layout changes");
-  }).catch(function (err) {
-    $("[data-home-view]").hidden = false;
-    $("[data-home-view]").innerHTML = '<p class="m-error">Could not load the site (' + esc(err.message) + "). Open this page from the published site or a local server.</p>";
-  });
+    if (siteChanged() || changedSlugs().length) { saveDraft(); toast(note || "Restored your unsaved layout changes"); }
+  }
 
   /* ---------- draft, status, history ---------- */
   function siteChanged() { return !!st.draftSite && pretty(st.draftSite) !== pretty(st.site); }
   function changedSlugs() { return st.slugs.filter(function (s) { return pretty(st.draft[s]) !== pretty(st.live[s]); }); }
   function saveDraft() {
-    var drafts = {};
-    changedSlugs().forEach(function (s) { drafts[s] = st.draft[s]; });
-    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ site: siteChanged() ? st.draftSite : null, drafts: drafts, device: st.device, front: st.front, tlView: st.tlView })); } catch (e) {}
+    var drafts = {}, bases = {}, site = siteChanged();
+    changedSlugs().forEach(function (s) { drafts[s] = st.draft[s]; bases[s] = st.live[s]; });
+    // each draft keeps the published version it started from, for restoring it later (restoreDrafts)
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ site: site ? st.draftSite : null, base: site ? st.site : null, drafts: drafts, bases: bases, device: st.device, front: st.front, tlView: st.tlView })); } catch (e) {}
     status();
   }
   function status() {
@@ -285,7 +312,7 @@
     if (d.type === "works-layout-ready" && st.mode === "project") { st.ready = true; sendPreview(); }
     if (d.type === "works-front-pick" && st.mode === "front" && d.front === st.front && (!d.view || d.view === "front")) {
       st.sel[st.front] = d.index; typing = null; drawSide(); sendSelect();
-      var insp = $(".l-inspector"); if (insp) insp.scrollIntoView({ block: "start" }); else scrollToSel();
+      var insp = $(".l-inspector"); if (insp) reveal(insp, true); else scrollToSel();
     }
     if (d.type === "works-layout-pick" && st.mode === "project") selectBlock(d.index === "header" || d.index === "intro" ? "header" : +d.index, false);
   });
@@ -314,7 +341,17 @@
     if (st.mode === "front") wireFront(side); else wireProject(side);
     markModes(); status();
   }
-  function scrollToSel() { var row = $('[data-sel-row="' + selIndex() + '"]'); if (row) row.scrollIntoView({ block: "nearest" }); }
+  function scrollToSel() { reveal($('[data-sel-row="' + selIndex() + '"]')); }
+  /* bring el into view by scrolling the side panel only (scrollIntoView would also move the page);
+     start: to the top of the panel. On narrow screens the panel does not scroll, the page does. */
+  function reveal(el, start) {
+    var side = $("[data-side]");
+    if (!el || !side) return;
+    if (side.scrollHeight <= side.clientHeight + 1) { el.scrollIntoView({ block: start ? "start" : "nearest" }); return; }
+    var r = el.getBoundingClientRect(), b = side.getBoundingClientRect();
+    if (start || r.top < b.top) side.scrollTop += r.top - b.top - 8;
+    else if (r.bottom > b.bottom) side.scrollTop += r.bottom - b.bottom + 8;
+  }
 
   function seg(name, options, value, cls) {
     return '<div class="l-seg ' + (cls || "") + '" role="radiogroup">' + options.map(function (o) {
@@ -800,7 +837,7 @@
   function selectBlock(i, scroll) {
     st.sel.project = i; typing = null; drawSide();
     sendPreview(scroll !== false);
-    var row = $('[data-pick="' + i + '"]'); if (row) row.scrollIntoView({ block: "nearest" });
+    reveal($('[data-pick="' + i + '"]'));
   }
   function blockLabel(b) {
     var t = b.type === "text" ? (b.heading || (b.body || "").slice(0, 40)) : b.type === "image" ? b.src : b.type === "gallery" ? (b.items || []).length + " images" + (b.joined ? ", joined" : "") :

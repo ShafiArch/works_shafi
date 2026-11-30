@@ -45,6 +45,8 @@ If something is wrong (the site check found a problem, or the text was edited), 
 
 When you remove a project in the site manager, **Commit on GitHub** also deletes its folder. An upload cannot delete files, so with the zip the tool tells you which folder to delete by hand on GitHub (open the folder, the menu with three dots, **Delete directory**, commit).
 
+A draft kept from an earlier visit is restored **over the newest version on GitHub**: only what you changed comes back, so it never undoes what changed on GitHub meanwhile (where both changed the same thing, yours is kept and the tool says where).
+
 ### The site upkeep
 
 After every commit, every Monday morning, and by hand (the **Site upkeep** workflow in the repository's **Actions** tab, *Run workflow*), GitHub:
@@ -226,7 +228,7 @@ Each theme is one file in `themes/`. They define the same tokens (`--bg`, `--ink
 ## 14. Publish and preview
 
 * **Pages:** in the repository, Settings, Pages, Source "Deploy from a branch", branch `main`, folder `/ (root)`. The site appears at https://shafiarch.github.io/works_shafi/ a minute or two after each commit.
-* **Cache rule:** the pages load the scripts and styles with `?v=24`. When you change a `.js` or `.css` file, raise that number in all seven pages (`index.html`, `project.html`, `manage.html`, `layout.html`, `covers.html`, `book.html`, `texts.html`) so visitors get the new file. JSON content is never cached, so content edits need nothing extra.
+* **Cache rule:** the pages load the scripts and styles with `?v=25`. When you change a `.js` or `.css` file, raise that number in all seven pages (`index.html`, `project.html`, `manage.html`, `layout.html`, `covers.html`, `book.html`, `texts.html`) so visitors get the new file. JSON content is never cached, so content edits need nothing extra.
 * **Local preview:** the pages read JSON, which browsers block from a file opened directly. In the repository folder run `python -m http.server 8000` and open http://localhost:8000. Opened this way, the tools read the local files instead of GitHub.
 
 ## 15. Writing

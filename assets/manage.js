@@ -128,7 +128,10 @@
   /* ---------- draft ---------- */
   function saveDraft() {
     try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: Date.now(), site: st.site, projects: st.projects, removed: st.removed }));
+      // with the published versions it started from, so a later restore keeps only these changes
+      var bases = {};
+      Object.keys(st.projects).forEach(function (k) { if (st.liveProjects[k] && pretty(st.projects[k]) !== pretty(st.liveProjects[k])) bases[k] = st.liveProjects[k]; });
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: Date.now(), site: st.site, base: st.live, projects: st.projects, bases: bases, removed: st.removed }));
     } catch (e) { /* storage full or blocked: changes stay in this tab */ }
     status();
   }
@@ -206,8 +209,26 @@
     b.innerHTML = "<span>You have unsaved changes from " + esc(new Date(d.at).toLocaleString()) + ". Images added then are not kept; add them again if needed.</span>" +
       '<button type="button" class="m-btn m-primary" data-restore>Restore</button><button type="button" class="m-btn" data-drop>Start from the published site</button>';
     $("[data-restore]", b).onclick = function () {
-      st.site = normalise(d.site); st.projects = d.projects || st.projects; st.removed = d.removed || {};
-      b.hidden = true; render(); status();
+      // the draft's changes, applied over what is on GitHub now (it may have changed since)
+      var kept = [], btn = this;
+      btn.disabled = true; btn.textContent = "Restoring...";
+      function one(path, mine, base, now) {
+        if (!mine || !now) return Promise.resolve(mine);
+        if (base && pretty(base) === pretty(now)) return Promise.resolve(mine);
+        return (base ? Promise.resolve(base) : window.Repo.findBase(path, mine)).then(function (bv) {
+          if (!bv) return mine;
+          var r = window.Repo.rebase(path === "content/site.json" && !base ? normalise(clone(bv)) : bv, mine, now);
+          kept = kept.concat(r.conflicts); return r.value;
+        });
+      }
+      var projects = Object.assign({}, st.projects, d.projects || {}), slugs = Object.keys(d.projects || {});
+      Promise.all([one("content/site.json", normalise(d.site), d.base, st.live)].concat(slugs.map(function (k) {
+        return one("projects/" + k + "/project.json", d.projects[k], (d.bases || {})[k], st.liveProjects[k]).then(function (v) { projects[k] = v; });
+      }))).then(function (res) {
+        st.site = normalise(res[0]); st.projects = projects; st.removed = d.removed || {};
+        b.hidden = true; saveDraft(); render(); status();
+        if (kept.length) toast("Restored over the newest version from GitHub; yours kept where both changed: " + kept.slice(0, 3).join(", ") + (kept.length > 3 ? " and more" : ""));
+      });
     };
     $("[data-drop]", b).onclick = function () { clearDraft(); b.hidden = true; };
   }

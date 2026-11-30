@@ -16,6 +16,9 @@
      list(prefix)              Promise of every file path under a folder
      refresh()                 forget the cached state, so the next read sees a new commit
      merge(base, mine, fresh)  three-way merge of two JSON objects by top level key: { value, conflicts }
+     rebase(base, mine, fresh) the same, all the way down: for a draft kept in the browser while
+                               GitHub moved on, so the draft keeps only what you changed
+     findBase(path, draft)     the recent version of a file a draft most likely started from
      save(opts)                compare with GitHub, then commit or download (see below)
 
    Reads: on the published site, the tool asks GitHub once for the newest commit
@@ -97,6 +100,62 @@
     Object.keys(mine).concat(Object.keys(out)).forEach(function (k) { if (out[k] !== undefined && ordered[k] === undefined) ordered[k] = out[k]; });
     return { value: ordered, conflicts: conflicts };
   }
+  /* A draft kept in the browser while the files on GitHub changed: apply what you changed
+     (base to mine) over GitHub's version (fresh), all the way down. Objects merge key by key,
+     lists of the same length item by item; where both sides changed the same value, yours
+     wins and its place is reported. Returns { value, conflicts: ["timeline.circle.color", ...] }. */
+  function rebase(base, mine, fresh) {
+    var conflicts = [];
+    function isObj(x) { return !!x && typeof x === "object" && !Array.isArray(x); }
+    function same(a, b) { return canon(a) === canon(b); }
+    function walk(b, m, f, path) {
+      if (same(m, b)) return f;                          // you left it: GitHub's version
+      if (same(f, b) || same(f, m)) return m;            // only you changed it, or both alike
+      if (isObj(m) && isObj(f) && (b === undefined || isObj(b))) {
+        b = b || {};
+        var out = {}, keys = [];
+        [m, f, b].forEach(function (o) { Object.keys(o).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); }); });
+        keys.forEach(function (k) { var v = walk(b[k], m[k], f[k], path.concat(k)); if (v !== undefined) out[k] = v; });
+        return out;
+      }
+      if (Array.isArray(b) && Array.isArray(m) && Array.isArray(f) && b.length === m.length && m.length === f.length)
+        return b.map(function (x, i) { return walk(b[i], m[i], f[i], path.concat(i)); });
+      // in words: "timeline item 4 title"
+      conflicts.push(path.map(function (k) { return typeof k === "number" ? "item " + (k + 1) : k; }).join(" ") || "the whole file");
+      return m;
+    }
+    return { value: walk(base, mine, fresh, []), conflicts: conflicts };
+  }
+  /* How many values differ between two JSON documents (for findBase) */
+  function diffCount(a, b) {
+    if (canon(a) === canon(b)) return 0;
+    if (a && b && typeof a === "object" && typeof b === "object" && Array.isArray(a) === Array.isArray(b)) {
+      var n = 0, keys = Object.keys(a).concat(Object.keys(b)).filter(function (k, i, l) { return l.indexOf(k) === i; });
+      keys.forEach(function (k) { n += diffCount(a[k], b[k]); });
+      return n;
+    }
+    return 1;
+  }
+  /* For a draft saved without its starting point (older tools): of the last versions of the
+     file on GitHub, the one closest to the draft. Null when GitHub cannot be asked. */
+  function findBase(path, draft) {
+    if (LOCAL) return Promise.resolve(null);
+    return fetch("https://api.github.com/repos/" + name() + "/commits?path=" + encodeURIComponent(path) + "&per_page=8", { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (list) {
+        return Promise.all((list || []).map(function (c) {
+          return fetch("https://raw.githubusercontent.com/" + name() + "/" + c.sha + "/" + path.split("/").map(encodeURIComponent).join("/"), { cache: "force-cache" })
+            .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+        }));
+      })
+      .then(function (versions) {
+        var best = null, score = Infinity;
+        versions.forEach(function (v) { if (!v) return; var d = diffCount(v, draft); if (d < score) { score = d; best = v; } });
+        return best;
+      })
+      .catch(function () { return null; });
+  }
+
   /* what differs from GitHub, by top level key */
   function keyChanges(fresh, value) {
     var set = {}, del = [];
@@ -376,6 +435,6 @@
 
   window.Repo = {
     name: name, setName: function (r) { if (r && /^[\w.-]+\/[\w.-]+$/.test(r)) repoName = r; },
-    read: read, list: list, refresh: refresh, merge: merge, save: save, pretty: pretty, canon: canon, local: LOCAL, toast: toast, saveBlob: saveBlob
+    read: read, list: list, refresh: refresh, merge: merge, rebase: rebase, findBase: findBase, save: save, pretty: pretty, canon: canon, local: LOCAL, toast: toast, saveBlob: saveBlob
   };
 })();
