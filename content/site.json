@@ -406,7 +406,8 @@
       "color": "#c7c7c7",
       "content": "logos",
       "logoColors": "auto"
-    }
+    },
+    "spacing": 155
   },
   "about": "Contributor to the Grasshopper Workflow Collection. MS Design Technology, University of Washington.",
   "footer": "Shafiul Islam",
