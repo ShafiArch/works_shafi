@@ -118,6 +118,14 @@
     tf.push(F("site", ["timeline", "all", "title"], "Title", { ph: "All projects", head: "All projects" }));
     tf.push(F("site", ["timeline", "all", "subtitle"], "Line under the title", { ph: "Every work, newest first" }));
     tf.push(F("site", ["timeline", "all", "otherLabel"], "Year heading for works without a year", { ph: "Other works" }));
+    // projects given their own settings in All projects (layout editor): their texts there
+    var own = tl.all && tl.all.items && typeof tl.all.items === "object" && !Array.isArray(tl.all.items) ? tl.all.items : {};
+    Object.keys(own).forEach(function (id) {
+      if (!own[id] || typeof own[id] !== "object") return;
+      var w = workTitle(id);
+      tf.push(F("site", ["timeline", "all", "items", id, "title"], "Title in All projects", { ph: w, head: w + ", in All projects", hint: "Empty uses the work's title." }));
+      tf.push(F("site", ["timeline", "all", "items", id, "lines"], "Lines under the title", { kind: "lines", ph: workLines(id).join("\n"), hint: "One per line, up to three. Empty uses the work's." }));
+    });
     out.push({ id: "timeline", title: "Timeline", sub: "Front page and All projects", open: "index.html", fields: tf });
     // the cards
     var ct = s.contents || {}, cf = [F("site", ["contents", "title"], "Heading", { ph: "Contents" })];

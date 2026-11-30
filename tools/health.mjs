@@ -152,6 +152,21 @@ if (site) {
   const all = tl.all || {};
   if (all.hide !== undefined && !Array.isArray(all.hide)) errors.push("`timeline.all.hide` should be a list of work ids.");
   (Array.isArray(all.hide) ? all.hide : []).forEach((id) => { if (!ids.has(id)) notes.push(`All projects hides \`${id}\`, which is not in the works list (harmless).`); });
+  if (all.items !== undefined) {
+    if (!all.items || typeof all.items !== "object" || Array.isArray(all.items)) errors.push("`timeline.all.items` should give work ids their settings, such as { \"kybele\": { \"size\": \"s\" } }.");
+    else Object.entries(all.items).forEach(([id, o]) => {
+      const where = `All projects, \`${id}\``;
+      if (!ids.has(id)) notes.push(`${where} has settings but is not in the works list (harmless).`);
+      if (!o || typeof o !== "object" || Array.isArray(o)) { errors.push(`${where}: its settings should be an object.`); return; }
+      if (o.size && !["xs", "s", "m", "l", "xl"].includes(o.size)) warnings.push(`${where} has the size \`${o.size}\`; use xs, s, m, l or xl.`);
+      if (o.drop !== undefined && !["auto", "short", "medium", "long"].includes(o.drop) && !(Number(o.drop) >= 0 && Number(o.drop) <= 600)) warnings.push(`${where} has the line length \`${o.drop}\`; use auto, or a number of pixels from 0 to 600.`);
+      if (o.year !== undefined && o.year !== "" && !YEAR.test(String(o.year))) errors.push(`${where} has the year \`${o.year}\`; use four digits such as 2021, or a range with a hyphen such as 2024-25.`);
+      if (o.art && !ART.has(o.art)) errors.push(`${where} asks for the drawing \`${o.art}\`, which does not exist.`);
+      if (o.logo && !exists(o.logo)) errors.push(`${where} asks for the logo \`${o.logo}\`, which is not in the repository.`);
+      if (o.url) { if (!isURL(o.url) && !/\.html/.test(o.url)) errors.push(`${where} has a web address that does not start with https://.`); else if (isURL(o.url)) links.push([o.url, where]); }
+    });
+  }
+  if (all.sequence !== undefined && !(Array.isArray(all.sequence) && all.sequence.every((x) => typeof x === "string"))) warnings.push("`timeline.all.sequence` should be a list of work ids (the order within a year).");
   (tl.phases || []).forEach((ph, i) => {
     if (!/^\d{4}$/.test(String(ph.from))) errors.push(`Timeline phase ${i + 1} (\`${ph.label || ""}\`) needs a four digit \`from\` year.`);
   });

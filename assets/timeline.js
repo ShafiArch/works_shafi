@@ -24,7 +24,11 @@
                  "logoColors": "auto" },  // "auto" recolours a logo to suit the circle; "original" keeps its own
      "line": { "opacity": 1 },            // the dashed lines from the bar to the circles: 1 solid, 0 hidden
      "all": { "title": "All projects", "subtitle": "...", "order": "newest",
-              "otherLabel": "Other works", "hide": ["awards"] },   // works left out of All projects
+              "otherLabel": "Other works", "hide": ["awards"],     // works left out of All projects
+              "items": { "<work id>": { "size", "drop", "title", "year", "lines", "art", "logo", "url" } },
+                                          // optional, per work, All projects only (as an item's, below);
+                                          // anything left out stays automatic (sizes and drops by place)
+              "sequence": ["<work id>", ...] },   // optional: the order of works within the same year
      "phases": [{ "label": "MS Design Technology, UW", "from": 2024, "to": 2026 }],
      "items": [{ "id", "year": "2024-25", "title", "lines": [], "art", "logo", "size": "xs|s|m|l|xl",
                  "drop": "auto" | 0 to 600 (px on a wide screen) | "short|medium|long",
@@ -96,9 +100,14 @@
     return ((site.timeline || {}).items || []).filter(function (it) { return it && it.id === id && Array.isArray(it.works) && it.works.length; })[0] || null;
   }
 
-  function fromWork(w, k) {
-    return { k: k, id: w.id, y: years(w.year), title: w.title || w.id, art: (w.shelf && w.shelf.art) || "web",
-      lines: [w.category, w.subtitle].filter(Boolean).slice(0, 3), href: w.href, ext: external(w), nav: "", size: "auto", drop: "auto", work: w.id, logo: "" };
+  /* a work as its own item (All projects, a group); ov: its All projects settings, if any */
+  function fromWork(w, k, ov) {
+    ov = ov && typeof ov === "object" && !Array.isArray(ov) ? ov : {};
+    var lines = textLines(ov.lines);
+    return { k: k, id: w.id, y: years(ov.year != null && ov.year !== "" ? ov.year : w.year), title: ov.title || w.title || w.id,
+      art: ov.art || (w.shelf && w.shelf.art) || "web", lines: (lines.length ? lines : [w.category, w.subtitle].filter(Boolean)).slice(0, 3),
+      href: ov.url || w.href, ext: ov.url ? S.linkAttrs(ov.url) : external(w), nav: "",
+      size: SIZES[ov.size] ? ov.size : "auto", drop: dropOf(ov.drop), work: w.id, logo: ov.logo || "" };
   }
 
   function fromItem(it, k, byId) {
@@ -123,14 +132,20 @@
       work: (w || one) ? (w || one).id : "", logo: it.logo || "" };
   }
 
-  /* newest first goes by the last year of a range (2018-24 counts as 2024), oldest first by the first */
-  function sortBy(list, order) {
+  /* newest first goes by the last year of a range (2018-24 counts as 2024), oldest first by the first.
+     Within the same years: seq (ids, All projects' "sequence") if given, then the list's own order. */
+  function sortBy(list, order, seq) {
     if (order !== "newest" && order !== "oldest") return list;          // "listed": as arranged
-    var newest = order === "newest";
+    var newest = order === "newest", pos = {};
+    (Array.isArray(seq) ? seq : []).forEach(function (id, i) { if (pos[id] == null) pos[id] = i; });
+    function tie(a, b) {
+      var pa = pos[a.id] != null ? pos[a.id] : Infinity, pb = pos[b.id] != null ? pos[b.id] : Infinity;
+      return pa < pb ? -1 : pa > pb ? 1 : a.k - b.k;
+    }
     return list.slice().sort(function (a, b) {
-      if (!dated(a) || !dated(b)) return (!dated(a)) - (!dated(b)) || a.k - b.k;
-      return newest ? (b.y.to - a.y.to) || (b.y.from - a.y.from) || a.k - b.k
-        : (a.y.from - b.y.from) || (a.y.to - b.y.to) || a.k - b.k;
+      if (!dated(a) || !dated(b)) return (!dated(a)) - (!dated(b)) || tie(a, b);
+      return newest ? (b.y.to - a.y.to) || (b.y.from - a.y.from) || tie(a, b)
+        : (a.y.from - b.y.from) || (a.y.to - b.y.to) || tie(a, b);
     });
   }
 
@@ -146,7 +161,8 @@
         var hide = Array.isArray(all.hide) ? all.hide : ["awards"];
         ids = works.map(function (w) { return w.id; }).filter(function (id) { return hide.indexOf(id) < 0; });
       }
-      var list = ids.map(function (id) { return byId[id]; }).filter(Boolean).map(fromWork);
+      var own = view.all && all.items && typeof all.items === "object" ? all.items : {};
+      var list = ids.map(function (id) { return byId[id]; }).filter(Boolean).map(function (w, k) { return fromWork(w, k, own[w.id]); });
       return {
         mode: view.group ? "group" : "all", found: !view.group || !!g,
         title: view.group ? (g ? g.title || "" : "Not found") : all.title || "All projects",
@@ -154,7 +170,7 @@
         otherLabel: all.otherLabel != null ? all.otherLabel : "Other works",
         phases: conf.phases || [], perRow: all.perRow, circle: conf.circle || {},
         spacing: spacingOf(conf.spacing), line: opacityOf(conf.line),
-        list: sortBy(list, all.order || "newest")
+        list: sortBy(list, all.order || "newest", view.all ? all.sequence : null)
       };
     }
     var items = (conf.items || []).map(function (it, k) { return fromItem(it, k, byId); }).filter(Boolean);
@@ -205,7 +221,7 @@
         var d = it.drop === "auto" ? AUTO[(start + j) % AUTO.length] : it.drop;
         if (fit.narrow) d = Math.min(d, 150);                          // long lines stay short on phones
         var size = Math.round(SIZES[sz] * fit.k), drop = Math.round(d * fit.k), tag = it.href ? "a" : "div";
-        return "<" + tag + ' class="tl-item' + (it.href ? "" : " is-milestone") + (it.nav ? " is-group" : "") + '" data-k="' + it.k + '" data-i="' + (start + j) + '"' +
+        return "<" + tag + ' class="tl-item' + (it.href ? "" : " is-milestone") + (it.nav ? " is-group" : "") + '" data-k="' + it.k + '" data-i="' + (start + j) + '" data-id="' + esc(it.id) + '"' +
           (it.href ? ' href="' + esc(it.href) + '"' + it.ext : "") + (it.nav ? ' data-view="group"' : "") +
           ' style="--size:' + size + "px;--drop:" + drop + 'px">' +
           '<span class="tl-stem" aria-hidden="true"></span>' +
@@ -289,13 +305,15 @@
         canvases.forEach(function (c) { io.observe(c); });
       } else canvases.forEach(function (c) { window.Covers.activate(c); });
     }
+    /* the item picked in a tool: a number is a front page item (its place in "items"), text a work id (All projects) */
+    function isSel(el, k) { return typeof k === "string" ? el.getAttribute("data-id") === k : +el.dataset.k === k; }
     function mark(k) {
-      [].forEach.call(rows.querySelectorAll(".tl-item"), function (el) { el.classList.toggle("is-selected", +el.dataset.k === k); });
+      [].forEach.call(rows.querySelectorAll(".tl-item"), function (el) { el.classList.toggle("is-selected", isSel(el, k)); });
     }
     draw(true);
     if (opts.onPick) rows.addEventListener("click", function (e) {
       var el = e.target.closest(".tl-item"); if (!el) return;
-      e.preventDefault(); opts.onPick(+el.dataset.k, R.mode);
+      e.preventDefault(); opts.onPick(+el.dataset.k, R.mode, el.getAttribute("data-id"));
     });
     // All projects, a group and back: the page changes view in place
     function onNav(e) {
@@ -313,7 +331,7 @@
       mode: R.mode,
       select: function (k) {
         sel = k; mark(k);
-        var el = rows.querySelector('.tl-item[data-k="' + k + '"]');
+        var el = [].filter.call(rows.querySelectorAll(".tl-item"), function (x) { return isSel(x, k); })[0];
         if (!el || opts.scroll === false) return;
         // this window only: scrollIntoView would also scroll a tool around its preview
         var r = el.getBoundingClientRect();
@@ -328,5 +346,6 @@
     };
   }
 
-  window.Timeline = { build: build, resolve: resolve, years: years, groupOf: groupOf, logoOf: logoOf, lineOpacity: opacityOf, SIZES: SIZES, DROPS: DROPS, SPACING: SPACING };
+  window.Timeline = { build: build, resolve: resolve, years: years, groupOf: groupOf, logoOf: logoOf, lineOpacity: opacityOf, sortBy: sortBy,
+    SIZES: SIZES, DROPS: DROPS, SPACING: SPACING, AUTO: AUTO, AUTO_SIZE: AUTO_SIZE };
 })();

@@ -10,9 +10,10 @@
    Preview mode, used by the site tools (index.html?front=<style>&preview=1 in a
    frame): the tool sends { type: "works-front", site, front, view } to redraw with
    its draft (view: "front", "all" or "group:<id>", timeline only),
-   { type: "works-front-select", index } to mark an item, and
+   { type: "works-front-select", index } to mark an item (in All projects, a work id), and
    { type: "works-book", book } to change the book effect live. The page answers
-   "works-front-ready" once drawn and "works-front-pick" when an item is clicked. */
+   "works-front-ready" once drawn and "works-front-pick" when an item is clicked
+   ({ index, view, id }: in All projects, id is the work's). */
 (function () {
   "use strict";
   var S = window.Site, esc = S.esc;
@@ -57,7 +58,7 @@
       Object.keys(roots).forEach(function (k) { var el = root(k); if (el) el.hidden = k !== style; });
       document.body.setAttribute("data-front", style);
       document.title = site.name + (site.tagline ? ", " + site.tagline : "");
-      var pick = PREVIEW ? function (i, mode) { window.parent.postMessage({ type: "works-front-pick", front: style, index: i, view: mode || "front" }, location.origin); } : null;
+      var pick = PREVIEW ? function (i, mode, id) { window.parent.postMessage({ type: "works-front-pick", front: style, index: i, view: mode || "front", id: id || "" }, location.origin); } : null;
       if (style === "contents" && window.Contents) view = window.Contents.build(root("contents"), site, r.works, new URLSearchParams(location.search).get("group"), { onPick: pick });
       else if (style === "timeline" && window.Timeline) view = window.Timeline.build(root("timeline"), site, r.works, { onPick: pick, view: v || addressView(), navigate: PREVIEW ? null : navigate, logos: logos });
       else view = window.Shelf.build(root("shelf"), site, r.books, { onPick: pick, still: PREVIEW });
