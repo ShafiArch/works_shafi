@@ -317,33 +317,27 @@
         "awards"
       ]
     },
-    "circle": {
-      "style": "fill",
-      "color": "",
-      "content": "logos",
-      "logoColors": "auto"
-    },
     "phases": [],
     "items": [
       {
         "id": "target2plan",
         "work": "target2plan",
         "year": "2026",
-        "size": "l",
-        "drop": 24
+        "size": "xl",
+        "drop": 72
       },
       {
         "id": "kybele",
         "work": "kybele",
         "year": "2025",
-        "size": "m",
-        "drop": 120
+        "size": "s",
+        "drop": 310
       },
       {
         "id": "fabrication",
         "work": "fabrication-works",
         "year": "2024-25",
-        "size": "s",
+        "size": "m",
         "drop": 60
       },
       {
@@ -364,7 +358,7 @@
           "grasshopper-collection"
         ],
         "size": "l",
-        "drop": 150
+        "drop": 228
       },
       {
         "id": "simulation-workflows",
@@ -391,7 +385,7 @@
           "sundar-bari",
           "ida-interior"
         ],
-        "size": "l",
+        "size": "xl",
         "drop": 100
       },
       {
@@ -403,10 +397,16 @@
         ],
         "art": "book",
         "url": "https://shafiarch.github.io/works_flipbook/",
-        "size": "m",
+        "size": "s",
         "drop": 300
       }
-    ]
+    ],
+    "circle": {
+      "style": "outline",
+      "color": "#3d3d3d",
+      "content": "logos",
+      "logoColors": "auto"
+    }
   },
   "about": "Contributor to the Grasshopper Workflow Collection. MS Design Technology, University of Washington.",
   "footer": "Shafiul Islam",
