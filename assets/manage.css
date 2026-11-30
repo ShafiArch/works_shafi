@@ -228,6 +228,11 @@
 .rp-files { list-style: none; margin: 4px 0 10px; padding: 0; max-height: 220px; overflow: auto; border: 1px solid var(--rule); border-radius: 6px; }
 .rp-files li { padding: 6px 10px; border-bottom: 1px solid var(--rule); font-size: 12px; }
 .rp-files li:last-child { border-bottom: 0; }
+.rp-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 10px; }
+.rp-way { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 6px; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); }
+.rp-way strong { font-size: 13px; color: var(--ink); }
+.rp-way.is-off { opacity: 0.6; }
+@media (max-width: 560px) { .rp-ways { grid-template-columns: 1fr; } }
 a.m-btn { display: inline-block; text-decoration: none; }
 
 /* Front page tab */

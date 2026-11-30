@@ -6,6 +6,7 @@
      target2plan, kybele, fabrication, simulation        (thick wall axonometrics, contents cards)
      handloom, roofing, gallery, loft, sentience, residence, renovation, hotel,
      courtyard, office, restaurant, transport, award     (portfolio projects added November 2026)
+     book                                                (the Flipbook, the portfolio as a book)
    The same drawings appear on the book covers, the contents cards and the timeline
    circles; each place sets its own colours with --cover-ink, --cover-accent and
    --cover-paper on the canvas. Add a new drawing by adding an entry to ART below. */
@@ -831,6 +832,45 @@
     }
   };
 
+  /* Flipbook: an open book; a page lifts from the right, turns over and settles on the left */
+  ART.book = {
+    view: { el: 0.66, spin: 0, zoom: 0.4, yc: 0.62, az: -0.32 },
+    step: function (t) {
+      var out = [], W = 0.82, H = 0.6, N = 16, h = H / 2;
+      function lift(u) { return 0.12 * Math.sin(Math.min(1, u * 1.6) * Math.PI / 2) * (1 - 0.35 * u); }   // the page rises from the gutter
+      [-1, 1].forEach(function (side) {
+        [-h, h].forEach(function (y) {                                  // head and foot of the open pages
+          var pts = [];
+          for (var k = 0; k <= N; k++) { var u = k / N; pts.push([side * W * u, y, lift(u)]); }
+          out.push(L(pts, { w: 1.1 }));
+        });
+        out.push(L([[side * W, -h, lift(1)], [side * W, h, lift(1)]], { w: 1.1 }));          // fore edge
+        for (var s = 1; s <= 2; s++) out.push(L([[side * (W + 0.012 * s), -h, lift(1) - 0.03 * s], [side * (W + 0.012 * s), h, lift(1) - 0.03 * s]], { a: 0.45 }));
+        out.push(L([[0, -h - 0.03, -0.06], [side * (W + 0.05), -h - 0.03, -0.06], [side * (W + 0.05), h + 0.03, -0.06], [0, h + 0.03, -0.06]], { a: 0.55 }));   // the cover
+        for (var r = 0; r < 5; r++) {                                   // lines of text
+          var yy = -h + 0.12 + r * (H - 0.24) / 4, ln = [];
+          for (var q = 0; q <= 8; q++) { var uu = 0.16 + q / 8 * (r === 4 ? 0.4 : 0.66); ln.push([side * W * uu, yy, lift(uu) + 0.004]); }
+          out.push(L(ln, { a: 0.3 }));
+        }
+      });
+      out.push(L([[0, -h, 0], [0, h, 0]], { a: 0.8 }));                 // the gutter
+      // the turning page: it bends as it goes, the free edge lagging behind
+      var p = frac(t / 5.5), th = Math.PI * smooth((p - 0.18) / 0.56);
+      var fade = smooth(p / 0.1) * (1 - smooth((p - 0.84) / 0.12));
+      if (fade > 0.01) {
+        var sec = [[0, 0.02]], x = 0, z = 0.02;
+        for (var k2 = 1; k2 <= N; k2++) {
+          var phi = th - 0.6 * Math.sin(th) * (k2 / N);
+          x += Math.cos(phi) * W / N; z += Math.sin(phi) * W / N; sec.push([x, z]);
+        }
+        [-h, h].forEach(function (y) { out.push(L(sec.map(function (c) { return [c[0], y, c[1]]; }), { c: "accent", w: 1.4, a: 0.95 * fade })); });
+        var e = sec[N];
+        out.push(L([[e[0], -h, e[1]], [e[0], h, e[1]]], { c: "accent", w: 1.4, a: 0.95 * fade }));
+      }
+      return out;
+    }
+  };
+
   var DEF = { az: -0.65, el: 0.5, spin: 0.08, zoom: 0.4, yc: 0.55 };
   var sketches = [], raf = null;
 
@@ -861,6 +901,9 @@
     this.size = parseFloat(cs.getPropertyValue("--cover-art-scale")) || 0.5;
     // --cover-center: 1 centres the drawing in its box (timeline circles); otherwise it sits bottom left
     this.center = cs.getPropertyValue("--cover-center").trim() === "1";
+    // --cover-line: 1 draws outlines only, with fine lines even when small (timeline circles):
+    // solid faces still hide what is behind them, but take no shading
+    this.line = cs.getPropertyValue("--cover-line").trim() === "1";
   };
   Sketch.prototype.resize = function () {
     // offset sizes ignore the 3D turn of the book, so a closed book still measures true
@@ -909,7 +952,7 @@
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
     ctx.lineCap = "round"; ctx.lineJoin = "round";
-    var scale = clamp(w / 260, 0.8, 1.6);
+    var scale = clamp(w / 260, this.line ? 0.6 : 0.8, 1.6), flat = this.line;
     /* solid faces first, farthest first (painter's order), ground layers before the rest */
     var faces = items.filter(function (it) { return it.kind === "face"; });
     if (faces.length) {
@@ -929,8 +972,8 @@
         for (var fk = 1; fk < fc.pts.length; fk++) { var fp = pr(fc.pts[fk]); ctx.lineTo(fp[0], fp[1]); }
         ctx.closePath();
         ctx.globalAlpha = 1;
-        ctx.fillStyle = fc.fill === "accent" ? this.accent : this.paper; ctx.fill();
-        var sh = fc.fill === "accent" ? 0 : (fc.shade !== undefined ? fc.shade : fc._shade || 0);
+        ctx.fillStyle = fc.fill === "accent" && !flat ? this.accent : this.paper; ctx.fill();
+        var sh = fc.fill === "accent" || flat ? 0 : (fc.shade !== undefined ? fc.shade : fc._shade || 0);
         if (sh) { ctx.globalAlpha = sh; ctx.fillStyle = this.ink; ctx.fill(); }
         if (fc.fa !== undefined && fc.fill === "accent") { /* translucent accent fill */ }
         if (fc.stroke !== false) {
@@ -1012,7 +1055,7 @@
       renovation: "New floor on old columns (Mazharul)", hotel: "Slab block with a section plane (Golf Hotel)",
       courtyard: "Brick walls around courts (Hasan Residence)", office: "Desks under linear lights (ARI Office)",
       restaurant: "Booths and doodle walls (Gulshan-1)", transport: "Expressway and loop ramp (Transport)",
-      award: "Medal on a ribbon (milestone)"
+      award: "Medal on a ribbon (milestone)", book: "Open book turning a page (Flipbook)"
     }
   };
   document.addEventListener("visibilitychange", kick);

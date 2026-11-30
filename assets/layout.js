@@ -4,7 +4,7 @@
    Each style keeps its own arrangement, so the site can switch between them at
    any time ("Make this the front page"). Every change shows at once in the real
    page, sized to a device. Work stays in this browser as a draft until you
-   download the zip and upload it on GitHub (assets/repo.js).
+   save it: commit on GitHub, or download a zip to upload (assets/repo.js).
 
    What it writes: in content/site.json the keys front, carousel, autoplaySeconds,
    showIndex, contents and timeline (only those you changed); and the
@@ -32,7 +32,7 @@
   var STYLE_TEXT = {
     shelf: "Books turning on a shelf, one open at a time, with its drawn cover.",
     contents: "Numbered cards with a grey block and a line drawing, like a contents page.",
-    timeline: "Works by year, hanging from a time bar on dashed lines, in accent circles."
+    timeline: "Selected works by year, hanging from a time bar on dashed lines, in accent circles, with a button to All projects."
   };
   var STYLE_KEYS = { shelf: ["carousel", "autoplaySeconds", "showIndex"], contents: ["contents"], timeline: ["timeline"] };
 
@@ -42,7 +42,7 @@
     hist: {}, future: {},                         // undo stacks by document: "site" or a project slug
     mode: "home", front: "shelf", slug: null,
     sel: { shelf: 0, contents: 0, timeline: null, project: "header" },
-    device: "desktop", ready: false, frame: ""
+    device: "desktop", ready: false, frame: "", tlView: "front"
   };
 
   function $(s, r) { return (r || document).querySelector(s); }
@@ -77,6 +77,7 @@
     st.draftSite = saved && saved.site ? saved.site : clone(st.site);
     st.slugs.forEach(function (s) { st.draft[s] = saved && saved.drafts && saved.drafts[s] ? saved.drafts[s] : clone(st.live[s]); });
     st.device = saved && saved.device || "desktop";
+    st.tlView = saved && saved.tlView === "all" ? "all" : "front";
     if (saved && saved.front) st.front = saved.front;
     buildTop();
     var q = new URLSearchParams(location.search), f = q.get("front"), p = q.get("p");
@@ -95,7 +96,7 @@
   function saveDraft() {
     var drafts = {};
     changedSlugs().forEach(function (s) { drafts[s] = st.draft[s]; });
-    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ site: siteChanged() ? st.draftSite : null, drafts: drafts, device: st.device, front: st.front })); } catch (e) {}
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ site: siteChanged() ? st.draftSite : null, drafts: drafts, device: st.device, front: st.front, tlView: st.tlView })); } catch (e) {}
     status();
   }
   function status() {
@@ -252,7 +253,7 @@
     sendTimer = setTimeout(function () {
       var w = $("[data-preview]").contentWindow;
       if (!w || !st.ready) return;
-      if (st.mode === "front") w.postMessage({ type: "works-front", site: D(), front: st.front, select: selIndex() }, location.origin);
+      if (st.mode === "front") w.postMessage({ type: "works-front", site: D(), front: st.front, select: selIndex(), view: st.front === "timeline" ? st.tlView : "front" }, location.origin);
       if (st.mode === "project") {
         w.postMessage({ type: "works-layout", project: P() }, location.origin);
         w.postMessage({ type: "works-layout-select", index: st.sel.project, scroll: !!scroll }, location.origin);
@@ -269,7 +270,7 @@
     var d = e.data;
     if (d.type === "works-front-ready" && st.mode === "front") { st.ready = true; sendPreview(); }
     if (d.type === "works-layout-ready" && st.mode === "project") { st.ready = true; sendPreview(); }
-    if (d.type === "works-front-pick" && st.mode === "front" && d.front === st.front) {
+    if (d.type === "works-front-pick" && st.mode === "front" && d.front === st.front && (!d.view || d.view === "front")) {
       st.sel[st.front] = d.index; typing = null; drawSide(); sendSelect();
       var insp = $(".l-inspector"); if (insp) insp.scrollIntoView({ block: "start" }); else scrollToSel();
     }
@@ -393,81 +394,122 @@
     return n === 1 ? (infoById(c.works[0]) || {}).title || c.works[0] : n ? n + " works" : "in preparation";
   }
 
-  function timelineSorted(conf) {
-    var items = conf.items || [], order = conf.order === "newest" ? -1 : 1;
-    return items.map(function (it, k) { var w = it.work ? infoById(it.work) : null; return { it: it, k: k, w: w, year: parseInt(it.year || (w && w.year), 10) }; })
-      .sort(function (a, b) {
-        var ay = isNaN(a.year), by = isNaN(b.year);
-        if (ay || by) return (ay - by) || a.k - b.k;
-        return (a.year - b.year) * order || a.k - b.k;
-      });
-  }
-  function timelinePanel() {
-    var s = D(), conf = s.timeline = s.timeline || { title: "Timeline", phases: [], items: [] };
+  /* ---------- timeline ---------- */
+  var YEAR_OK = /^\d{4}(-(\d{2}|\d{4}))?$/;
+  function tlConf() {
+    var s = D(), conf = s.timeline = s.timeline || { title: "Timeline", items: [] };
     if (!Array.isArray(conf.items)) conf.items = [];
     if (!Array.isArray(conf.phases)) conf.phases = [];
-    var rows = timelineSorted(conf), k = st.sel.timeline, it = conf.items[k], on = {};
-    conf.items.forEach(function (x) { if (x.work) on[x.work] = 1; });
-    var off = works().filter(function (e) { return !on[S.entryId(e)] && !e.hidden; });
+    return conf;
+  }
+  function tlOrder(conf) { return conf.order === "newest" || conf.order === "oldest" ? conf.order : "listed"; }
+  function itemYear(it, w) { return window.Timeline.years(it.year != null && it.year !== "" ? it.year : w ? w.year : ""); }
+  function opensOf(it) { return it.work ? "work" : Array.isArray(it.works) ? "group" : it.url ? "url" : "none"; }
+  /* the items in the order the page shows them */
+  function timelineSorted(conf) {
+    var rows = conf.items.map(function (it, k) { var w = it.work ? infoById(it.work) : null; return { it: it, k: k, w: w, y: itemYear(it, w) }; });
+    var order = tlOrder(conf);
+    if (order === "listed") return rows;
+    function dated(r) { return !!(r.y && r.y.from != null); }
+    return rows.slice().sort(function (a, b) {
+      if (!dated(a) || !dated(b)) return (!dated(a)) - (!dated(b)) || a.k - b.k;
+      return order === "newest" ? (b.y.to - a.y.to) || (b.y.from - a.y.from) || a.k - b.k : (a.y.from - b.y.from) || (a.y.to - b.y.to) || a.k - b.k;
+    });
+  }
+  function itemTitle(it, w) { return it.title || (w ? w.title : "") || (opensOf(it) === "none" ? "(milestone)" : "(no title)"); }
+  function itemSub(it, w) {
+    var o = opensOf(it), n = (it.works || []).length;
+    return o === "work" ? (w ? "" : "work missing") : o === "group" ? "group of " + n : o === "url" ? it.url.replace(/^https?:\/\//, "").replace(/\/$/, "") : "milestone";
+  }
+  function timelinePanel() {
+    var conf = tlConf(), order = tlOrder(conf), rows = timelineSorted(conf), k = st.sel.timeline, it = conf.items[k];
+    var single = {}; conf.items.forEach(function (x) { if (x.work) single[x.work] = 1; });
+    var off = works().filter(function (e) { return !single[S.entryId(e)] && !e.hidden; });
+    var all = conf.all || {}, hide = Array.isArray(all.hide) ? all.hide : ["awards"], lastYear = null;
     var drafts = conf.items.filter(function (x) { return x.draft; }).length + conf.phases.filter(function (x) { return x.draft; }).length;
-    var lastYear = null;
     return frontHead("timeline") +
-      (drafts ? '<div class="l-sec"><p class="l-note">' + drafts + (drafts === 1 ? " year is" : " years are") + ' marked <span class="l-flag">to confirm</span>. They were filled in as a guess; check each one and untick the mark.</p></div>' : "") +
+      '<div class="l-sec"><div class="l-sec-head"><h3 class="l-h3">Preview</h3>' + seg("tl-view", [["front", "Front page"], ["all", "All projects"]], st.tlView) + "</div></div>" +
+      (drafts ? '<div class="l-sec"><p class="l-note">' + drafts + (drafts === 1 ? " item is" : " items are") + ' marked <span class="l-flag">to confirm</span> from an earlier version; check them and untick the mark.</p></div>' : "") +
       '<div class="l-sec"><h3 class="l-h3">Page</h3>' +
-      '<div class="m-grid2">' + fld("Title", '<input data-tl="title" value="' + attr(conf.title) + '" placeholder="Timeline">') + fld("Line under the title", '<input data-tl="subtitle" value="' + attr(conf.subtitle) + '">') + "</div>" +
-      fld("Order", seg("tl-order", [["oldest", "Oldest first"], ["newest", "Newest first"]], conf.order || "oldest")) +
-      fld("Items in a row, at most", seg("tl-perRow", [["auto", "Auto"], [4, "4"], [5, "5"], [6, "6"], [7, "7"], [8, "8"]], conf.perRow || "auto"), "Auto fits the screen: about six on a wide screen, two on a phone.") +
-      fld("Heading for items without a year", '<input data-tl="otherLabel" value="' + attr(conf.otherLabel) + '" placeholder="Other works">') + "</div>" +
+      '<div class="m-grid2">' + fld("Title", '<input data-tl="title" value="' + attr(conf.title) + '" placeholder="Timeline">') + fld("Line under the title", '<input data-tl="subtitle" value="' + attr(conf.subtitle) + '" placeholder="Selected works">') + "</div>" +
+      fld("Order", seg("tl-order", [["listed", "As listed"], ["newest", "Newest first"], ["oldest", "Oldest first"]], order), "As listed keeps the order below (drag to change). The others sort by year: newest by the last year of a range, oldest by the first.") +
+      fld("Items in a row, at most", seg("tl-perRow", [["auto", "Auto"], [4, "4"], [5, "5"], [6, "6"], [7, "7"], [8, "8"]], conf.perRow || "auto"), "Auto fits the screen and keeps rows even: seven in one row on a wide screen, two on a phone.") +
+      fld("Year heading for items without a year", '<input data-tl="otherLabel" value="' + attr(conf.otherLabel) + '" placeholder="None">', "Empty shows no heading over them.") +
+      '<label class="m-check"><input type="checkbox" data-tl-btn' + (conf.allButton === "" ? "" : " checked") + "> A button to All projects, top right</label>" +
+      (conf.allButton === "" ? "" : fld("Button text", '<input data-tl="allButton" value="' + attr(conf.allButton) + '" placeholder="All projects">')) + "</div>" +
+      '<div class="l-sec"><div class="l-sec-head"><h2>Front page items</h2><span class="m-muted">' + conf.items.length + "</span></div>" +
+      '<ol class="l-list l-tl-list"' + (order === "listed" ? " data-list" : "") + ">" + rows.map(function (r, i) {
+        var y = r.y ? r.y.label : "", head = order !== "listed" && y !== lastYear;
+        lastYear = y;
+        return (head ? '<li class="l-year-head">' + esc(y || conf.otherLabel || "No year") + "</li>" : "") +
+          listRow(r.k, order === "listed" ? S.pad(i) : ({ s: "S", m: "M", l: "L" })[r.it.size] || "M", itemTitle(r.it, r.w), [order === "listed" ? y : "", itemSub(r.it, r.w)].filter(Boolean).join(" · "),
+            r.it.draft ? '<span class="l-flag" title="Year to confirm">?</span>' : "", { drag: order === "listed", year: "", dim: r.it.hidden || (r.it.work && !r.w) });
+      }).join("") + "</ol>" +
+      '<div class="l-add">' + (off.length ? sel("tl-add", [["", "Add a work..."]].concat(off.map(function (e) { var w = workInfo(e); return [w.id, w.title + (w.year ? " (" + w.year + ")" : "")]; })), "", "data-tl-add") : "") +
+      '<button type="button" class="m-btn m-small" data-tl-new="group">Add a group</button><button type="button" class="m-btn m-small" data-tl-new="url">Add a link</button><button type="button" class="m-btn m-small" data-tl-new="none">Add a milestone</button></div>' +
+      '<p class="m-hint">' + (order === "listed" ? "Drag or use the arrows to change the order." : "Items follow their years; the arrows change the order within a year.") + " Click an item in the preview to select it.</p></div>" +
+      (it ? timelineInspector(it, k) : '<div class="l-sec"><p class="m-muted">Select an item in the list or click it in the preview.</p></div>') +
+      '<div class="l-sec"><div class="l-sec-head"><h2>All projects</h2><span class="m-muted">index.html?all=1</span></div>' +
+      '<p class="m-hint">Every work by year, opened by the button. Works without a year sit at the end.</p>' +
+      '<div class="m-grid2">' + fld("Title", '<input data-tla="title" value="' + attr(all.title) + '" placeholder="All projects">') + fld("Line under the title", '<input data-tla="subtitle" value="' + attr(all.subtitle) + '" placeholder="Every work, newest first">') + "</div>" +
+      fld("Order", seg("tla-order", [["newest", "Newest first"], ["oldest", "Oldest first"]], all.order === "oldest" ? "oldest" : "newest")) +
+      fld("Year heading for works without a year", '<input data-tla="otherLabel" value="' + attr(all.otherLabel) + '" placeholder="Other works">') +
+      '<div class="m-field"><span class="m-label">Left out of All projects</span><div class="m-chips">' + works().filter(function (e) { return !e.hidden; }).map(function (e) {
+        var id = S.entryId(e), out = hide.indexOf(id) > -1;
+        return '<label class="m-chip' + (out ? " is-on" : "") + '"><input type="checkbox" data-tla-hide value="' + attr(id) + '"' + (out ? " checked" : "") + "><span>" + esc(workInfo(e).title) + "</span></label>";
+      }).join("") + '</div><span class="m-hint">Ticked works are left out. The site manager (Works, All projects) switches the same thing.</span></div></div>' +
       '<div class="l-sec"><div class="l-sec-head"><h2>Phases</h2><button type="button" class="m-btn m-small" data-addphase>Add a phase</button></div>' +
-      '<p class="m-hint">Labels written in the grey bar over the years they span, such as studies or practice.</p>' +
+      '<p class="m-hint">Optional labels written in the grey bar over the years they span, such as studies or practice. With none, the bar is a thin line.</p>' +
       conf.phases.map(function (ph, i) {
         return '<div class="l-phase"><input data-ph="' + i + '" data-pk="label" value="' + attr(ph.label) + '" placeholder="Label" aria-label="Label">' +
           '<input type="number" data-ph="' + i + '" data-pk="from" value="' + attr(ph.from) + '" placeholder="From" aria-label="From year">' +
           '<input type="number" data-ph="' + i + '" data-pk="to" value="' + attr(ph.to) + '" placeholder="To" aria-label="To year">' +
-          '<label class="l-tc" title="The years are a guess still to confirm"><input type="checkbox" data-phdraft="' + i + '"' + (ph.draft ? " checked" : "") + "><span>?</span></label>" +
           '<button type="button" class="m-icon" data-phdel="' + i + '" aria-label="Remove phase">&#215;</button></div>';
-      }).join("") + "</div>" +
-      '<div class="l-sec"><div class="l-sec-head"><h2>Items</h2><span class="m-muted">' + conf.items.length + "</span></div>" +
-      '<ol class="l-list l-tl-list">' + rows.map(function (r) {
-        var y = isNaN(r.year) ? "" : String(r.year), head = y !== lastYear;
-        lastYear = y;
-        return (head ? '<li class="l-year-head">' + esc(y || conf.otherLabel || "Other works") + "</li>" : "") +
-          listRow(r.k, ({ s: "S", m: "M", l: "L" })[r.it.size] || "M", r.it.title || (r.w ? r.w.title : "(milestone)"), r.it.work ? "" : "milestone",
-            r.it.draft ? '<span class="l-flag" title="Year to confirm">?</span>' : "", { drag: false, year: y, dim: r.it.hidden || (r.it.work && !r.w) });
-      }).join("") + "</ol>" +
-      '<div class="l-add">' + (off.length ? sel("tl-add", [["", "Add a work..."]].concat(off.map(function (e) { var w = workInfo(e); return [w.id, w.title + (w.year ? " (" + w.year + ")" : "")]; })), "", "data-tl-add") : "") +
-      '<button type="button" class="m-btn m-small" data-addmilestone>Add a milestone</button></div>' +
-      '<p class="m-hint">Items follow their years. The arrows change the order within a year.</p></div>' +
-      (it ? timelineInspector(it, k) : '<div class="l-sec"><p class="m-muted">Select an item in the list or click it in the preview.</p></div>');
+      }).join("") + "</div>";
   }
   function timelineInspector(it, k) {
-    var w = it.work ? infoById(it.work) : null;
-    return '<div class="l-sec l-inspector"><div class="l-sec-head"><h2>' + esc(it.title || (w ? w.title : "Milestone")) + '</h2><span class="m-row-btns">' +
-      '<button type="button" class="m-btn m-small" data-tlhide>' + (it.hidden ? "Show" : "Hide") + '</button><button type="button" class="m-btn m-small m-ghost-bad" data-tldel>Delete</button></span></div>' +
-      fld("Work", sel("tl-work", [["", "None: a milestone"]].concat(works().map(function (e) { var x = workInfo(e); return [x.id, x.title]; })), it.work || "", "data-tl-work"), "A milestone has no page of its own; give it a web address to link it.") +
-      '<div class="m-grid2">' + fld("Year", '<input type="number" data-ti="year" value="' + attr(it.year) + '" placeholder="' + attr(w && w.year || "") + '">', w && w.year ? "Empty uses the work's year, " + esc(w.year) + "." : "") +
-      fld("&nbsp;", '<label class="m-check"><input type="checkbox" data-ti-draft' + (it.draft ? " checked" : "") + "> Year still to confirm</label>") + "</div>" +
-      fld("Title", '<input data-ti="title" value="' + attr(it.title) + '" placeholder="' + attr(w ? w.title : "") + '">') +
-      fld("Lines under the title", '<textarea data-ti="lines" rows="3" placeholder="' + attr(w ? [w.category, w.subtitle].filter(Boolean).join("\n") : "Up to three short lines") + '">' + esc((it.lines || []).join("\n")) + "</textarea>", "Empty uses the work's category and description.") +
+    var w = it.work ? infoById(it.work) : null, opens = opensOf(it);
+    var y = it.year != null ? String(it.year) : "", yw = w && w.year ? String(w.year) : "";
+    var yHint = y && !YEAR_OK.test(y) ? '<span class="l-warn">Use four digits, such as 2021, or a range with a hyphen, such as 2024-25.</span>'
+      : opens === "work" && yw ? "Empty uses the work's year, " + esc(yw) + "." : "Such as 2021, or a range: 2024-25 or 2014-2020. Empty: no year.";
+    var D2 = window.Timeline.DROPS, auto = it.drop === undefined || it.drop === "auto" || (isNaN(parseFloat(it.drop)) && D2[it.drop] == null);
+    var px = auto ? "" : D2[it.drop] != null ? D2[it.drop] : Math.max(0, Math.min(600, parseFloat(it.drop)));
+    var groupWorks = it.works || [];
+    return '<div class="l-sec l-inspector"><div class="l-sec-head"><h2>' + esc(itemTitle(it, w)) + '</h2><span class="m-row-btns">' +
+      '<button type="button" class="m-btn m-small" data-tlhide>' + (it.hidden ? "Show" : "Hide") + '</button><button type="button" class="m-btn m-small" data-tldup>Duplicate</button><button type="button" class="m-btn m-small m-ghost-bad" data-tldel>Delete</button></span></div>' +
+      fld("Opens", seg("ti-opens", [["work", "One work"], ["group", "A group"], ["url", "A web address"], ["none", "Nothing"]], opens),
+        { work: "Its page or site.", group: "A timeline of the works in the group, newest first (index.html?group=" + esc(it.id || "") + ").", url: "Any address, such as another site of yours.", none: "A milestone, with no link." }[opens]) +
+      (opens === "work" ? fld("Work", sel("tl-work", works().map(function (e) { var x = workInfo(e); return [x.id, x.title + (x.hidden ? " (hidden)" : "")]; }), it.work, "data-tl-work")) : "") +
+      (opens === "group" ? '<div class="m-field"><span class="m-label">Works in the group</span><div class="m-chips">' + works().map(function (e) {
+        var id = S.entryId(e), on = groupWorks.indexOf(id) > -1;
+        return '<label class="m-chip' + (on ? " is-on" : "") + '"><input type="checkbox" data-tl-gw value="' + attr(id) + '"' + (on ? " checked" : "") + "><span>" + esc(workInfo(e).title) + "</span></label>";
+      }).join("") + "</div></div>" : "") +
+      (opens === "url" || opens === "work" ? fld(opens === "url" ? "Web address" : "Web address instead", '<input data-ti="url" value="' + attr(it.url) + '" placeholder="' + (opens === "work" ? "Empty opens the work itself" : "https://") + '">') : "") +
+      fld("Title", '<input data-ti="title" value="' + attr(it.title) + '" placeholder="' + attr(w ? w.title : "") + '">', opens === "work" ? "Empty uses the work's title." : "") +
+      fld("Year", '<input data-ti="year" value="' + attr(y) + '" placeholder="' + attr(yw || "2024-25") + '">', yHint) +
+      fld("Lines under the title", '<textarea data-ti="lines" rows="3" placeholder="' + attr(w ? [w.category, w.subtitle].filter(Boolean).join("\n") : opens === "group" ? groupWorks.length + " works" : "Up to three short lines") + '">' + esc((it.lines || []).join("\n")) + "</textarea>",
+        opens === "work" ? "Empty uses the work's category and description." : "One per line, up to three.") +
       fld("Drawing", sel("tl-art", [["", w && w.art ? "The work's drawing (" + w.art + ")" : "Browser window"]].concat(arts()), it.art || "", "data-tl-art")) +
-      fld("Web address", '<input data-ti="url" value="' + attr(it.url) + '" placeholder="' + attr(w ? "The work's own page" : "https://") + '">') +
       fld("Circle", seg("ti-size", [["s", "Small"], ["m", "Medium"], ["l", "Large"]], it.size || "m")) +
-      fld("Line down from the bar", seg("ti-drop", [["auto", "Auto"], ["short", "Short"], ["medium", "Medium"], ["long", "Long"]], it.drop || "auto"), "Auto staggers the items, as in the reference.") +
-      '<p class="m-hint">Drawing size and speed in the circles: <a href="covers.html?front=timeline">Cover animation</a>.</p></div>';
+      fld("Line down from the bar", '<div class="l-drop"><input type="range" min="0" max="600" step="2" data-ti-drop value="' + (auto ? 60 : px) + '"' + (auto ? ' class="is-auto"' : "") + ' aria-label="Line length">' +
+        '<span class="l-unit"><input type="number" min="0" max="600" data-ti-dropn value="' + attr(px) + '" placeholder="auto" aria-label="Pixels"> px</span>' +
+        '<label class="m-check"><input type="checkbox" data-ti-dropauto' + (auto ? " checked" : "") + "> Auto</label></div>",
+        "On a wide screen; smaller screens shorten it, and phones keep long lines short. Auto staggers the items by their place.") +
+      '<p class="m-hint">The drawing\'s size and speed in the circles: <a href="covers.html?front=timeline">Cover animation</a>.</p></div>';
   }
 
   /* ---------- front page panel events ---------- */
   function wireFront(side) {
     var mk = $("[data-make-live]", side);
-    if (mk) mk.onclick = function () { change(function (s) { s.front = st.front; }); toast(S.FRONT_NAMES[st.front] + " is now the front page in your draft. Download and upload to make it live."); };
+    if (mk) mk.onclick = function () { change(function (s) { s.front = st.front; }); toast(S.FRONT_NAMES[st.front] + " is now the front page in your draft. Save changes to make it live."); };
     var list = $("[data-list]", side);
     // rows: select, move, drag
     $$("[data-sel-row]", side).forEach(function (li) {
       li.onclick = function (e) { if (e.target.closest("button")) return; st.sel[st.front] = +li.dataset.selRow; typing = null; drawSide(); sendSelect(); };
     });
-    function arr() { var s = D(); return st.front === "shelf" ? s.carousel : st.front === "contents" ? s.contents.cards : null; }
+    function arr() { var s = D(); return st.front === "shelf" ? s.carousel : st.front === "contents" ? s.contents.cards : s.timeline.items; }
     function move(i, d) {
-      if (st.front === "timeline") return moveInYear(i, d);
+      if (st.front === "timeline" && tlOrder(tlConf()) !== "listed") return moveInYear(i, d);
       var a = arr(), j = i + d; if (j < 0 || j >= a.length) return;
       change(function () { var x = a.splice(i, 1)[0]; a.splice(j, 0, x); });
       st.sel[st.front] = j; drawSide(); sendPreview();
@@ -541,56 +583,116 @@
       st.sel.contents = Math.max(0, ci - 1); drawSide(); sendPreview();
     };
     // timeline
+    $$('input[name="tl-view"]', side).forEach(function (r) { r.onchange = function () { st.tlView = r.value; saveDraft(); sendPreview(); }; });
     $$("[data-tl]", side).forEach(function (inp) { inp.oninput = function () { var k = inp.dataset.tl, v = inp.value; change(function (s) { if (v) s.timeline[k] = v; else delete s.timeline[k]; }, { typing: "tl:" + k }); }; });
+    var tb = $("[data-tl-btn]", side);
+    if (tb) tb.onchange = function () { change(function (s) { if (tb.checked) delete s.timeline.allButton; else s.timeline.allButton = ""; }); };
     $$('input[name="tl-order"]', side).forEach(function (r) { r.onchange = function () { change(function (s) { s.timeline.order = r.value; }); }; });
     $$('input[name="tl-perRow"]', side).forEach(function (r) { r.onchange = function () { change(function (s) { s.timeline.perRow = r.value === "auto" ? "auto" : +r.value; }); }; });
+    function allConf(s) { s.timeline.all = s.timeline.all || {}; return s.timeline.all; }
+    $$("[data-tla]", side).forEach(function (inp) { inp.oninput = function () { var k = inp.dataset.tla, v = inp.value; change(function (s) { var a = allConf(s); if (v) a[k] = v; else delete a[k]; }, { typing: "tla:" + k }); }; });
+    $$('input[name="tla-order"]', side).forEach(function (r) { r.onchange = function () { change(function (s) { allConf(s).order = r.value; }); }; });
+    $$("[data-tla-hide]", side).forEach(function (cb) {
+      cb.onchange = function () {
+        change(function (s) {
+          var a = allConf(s), h = a.hide = Array.isArray(a.hide) ? a.hide : ["awards"], at = h.indexOf(cb.value);
+          if (cb.checked && at < 0) h.push(cb.value); else if (!cb.checked && at > -1) h.splice(at, 1);
+        });
+      };
+    });
     var ap = $("[data-addphase]", side);
-    if (ap) ap.onclick = function () { change(function (s) { s.timeline.phases.push({ label: "New phase", from: new Date().getFullYear(), to: new Date().getFullYear() }); }); };
+    if (ap) ap.onclick = function () { change(function (s) { s.timeline.phases = s.timeline.phases || []; s.timeline.phases.push({ label: "New phase", from: new Date().getFullYear(), to: new Date().getFullYear() }); }); };
     $$("[data-ph]", side).forEach(function (inp) {
       inp.oninput = function () {
         var i = +inp.dataset.ph, k = inp.dataset.pk, v = inp.value;
         change(function (s) { var ph = s.timeline.phases[i]; if (k === "label") ph.label = v; else { var n = parseInt(v, 10); if (isNaN(n)) delete ph[k]; else ph[k] = n; } }, { typing: "ph:" + i + k });
       };
     });
-    $$("[data-phdraft]", side).forEach(function (cb) { cb.onchange = function () { var i = +cb.dataset.phdraft; change(function (s) { if (cb.checked) s.timeline.phases[i].draft = true; else delete s.timeline.phases[i].draft; }); }; });
     $$("[data-phdel]", side).forEach(function (b) { b.onclick = function () { var i = +b.dataset.phdel; change(function (s) { s.timeline.phases.splice(i, 1); }); }; });
+    function added() { st.sel.timeline = D().timeline.items.length - 1; drawSide(); sendPreview(); scrollToSel(); }
     var ta = $("[data-tl-add]", side);
     if (ta) ta.onchange = function () {
       if (!ta.value) return; var id = ta.value;
-      change(function (s) { s.timeline.items.push({ id: id, work: id, size: "m" }); });
-      st.sel.timeline = D().timeline.items.length - 1; drawSide(); sendPreview(); scrollToSel();
+      change(function (s) { s.timeline.items.push({ id: uniqueItemId(id, s.timeline.items), work: id, size: "m" }); });
+      added();
     };
-    var am = $("[data-addmilestone]", side);
-    if (am) am.onclick = function () {
-      change(function (s) { s.timeline.items.push({ id: uniqueItemId("milestone", s.timeline.items), title: "Milestone", year: new Date().getFullYear(), lines: [], art: "award", size: "s" }); });
-      st.sel.timeline = D().timeline.items.length - 1; drawSide(); sendPreview(); scrollToSel();
-      var t = $('[data-ti="title"]'); if (t) { t.focus(); t.select(); }
-    };
+    $$("[data-tl-new]", side).forEach(function (b) {
+      b.onclick = function () {
+        var kind = b.dataset.tlNew;
+        change(function (s) {
+          var items = s.timeline.items;
+          if (kind === "group") items.push({ id: uniqueItemId("group", items), title: "New group", works: [], art: "graph", size: "l" });
+          else if (kind === "url") items.push({ id: uniqueItemId("link", items), title: "New link", url: "https://", art: "web", size: "m" });
+          else items.push({ id: uniqueItemId("milestone", items), title: "Milestone", year: String(new Date().getFullYear()), art: "award", size: "s" });
+        });
+        added();
+        var t = $('[data-ti="title"]'); if (t) { t.focus(); t.select(); }
+      };
+    });
     var ti = st.sel.timeline;
+    function cur(s) { return s.timeline.items[ti]; }
     $$("[data-ti]", side).forEach(function (inp) {
       inp.oninput = function () {
         var k = inp.dataset.ti, v = inp.value;
         change(function (s) {
-          var it = s.timeline.items[ti];
+          var it = cur(s);
           if (k === "lines") { var l = v.split("\n").map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 3); if (l.length) it.lines = l; else delete it.lines; }
-          else if (k === "year") { var n = parseInt(v, 10); if (isNaN(n)) delete it.year; else it.year = n; }
+          else if (k === "year") { var y = v.trim().replace(/\s*[\u2013\u2014]\s*/g, "-"); if (y) it.year = y; else delete it.year; }
+          else if (k === "url") { var u = v.trim(); if (u && (u !== "https://" || opensOf(it) === "url")) it.url = u; else delete it.url; }
           else if (v.trim()) it[k] = v; else delete it[k];
+          // a new group, link or milestone takes its address name from its title
+          if (k === "title" && v.trim() && /^(group|link|milestone)(-\d+)?$/.test(it.id || "")) it.id = uniqueItemId(S.slugify(v) || "item", s.timeline.items, it);
         }, { typing: "ti:" + ti + k });
       };
-      if (inp.dataset.ti === "year") inp.onchange = function () { drawSide(); };   // regroup once the year is typed
+      if (inp.dataset.ti === "year") inp.onchange = function () { drawSide(); };   // regroup and check once typed
     });
-    var td = $("[data-ti-draft]", side);
-    if (td) td.onchange = function () { change(function (s) { var it = s.timeline.items[ti]; if (td.checked) it.draft = true; else delete it.draft; }); };
+    $$('input[name="ti-opens"]', side).forEach(function (r) {
+      r.onchange = function () {
+        change(function (s) {
+          var it = cur(s), w = it.work ? infoById(it.work) : null, to = r.value;
+          if (to !== "work" && w && !it.title) it.title = w.title;            // keep its name
+          if (to === "work") {
+            delete it.works; delete it.url;
+            var pickId = (w && w.id) || ((it.works || [])[0]) || (works()[0] ? S.entryId(works()[0]) : "");
+            if (pickId) it.work = pickId;
+          } else delete it.work;
+          if (to === "group") { delete it.url; it.works = Array.isArray(it.works) ? it.works : w ? [w.id] : []; if (!it.title) it.title = "New group"; }
+          else delete it.works;
+          if (to === "url") it.url = it.url || "https://";
+          if (to === "none") delete it.url;
+        });
+      };
+    });
     var tw = $("[data-tl-work]", side);
     if (tw) tw.onchange = function () {
-      change(function (s) { var it = s.timeline.items[ti]; if (tw.value) { it.work = tw.value; if (/^(milestone|item)/.test(it.id || "")) it.id = uniqueItemId(tw.value, s.timeline.items, it); } else delete it.work; });
+      change(function (s) { var it = cur(s); it.work = tw.value; if (/^(milestone|link|group|item)(-\d+)?$/.test(it.id || "")) it.id = uniqueItemId(tw.value, s.timeline.items, it); });
     };
+    $$("[data-tl-gw]", side).forEach(function (cb) {
+      cb.onchange = function () {
+        change(function (s) { var it = cur(s), l = it.works = it.works || [], at = l.indexOf(cb.value); if (cb.checked && at < 0) l.push(cb.value); else if (!cb.checked && at > -1) l.splice(at, 1); });
+      };
+    });
     var tart = $("[data-tl-art]", side);
-    if (tart) tart.onchange = function () { change(function (s) { var it = s.timeline.items[ti]; if (tart.value) it.art = tart.value; else delete it.art; }); };
-    $$('input[name="ti-size"]', side).forEach(function (r) { r.onchange = function () { change(function (s) { s.timeline.items[ti].size = r.value; }); }; });
-    $$('input[name="ti-drop"]', side).forEach(function (r) { r.onchange = function () { change(function (s) { var it = s.timeline.items[ti]; if (r.value === "auto") delete it.drop; else it.drop = r.value; }); }; });
+    if (tart) tart.onchange = function () { change(function (s) { var it = cur(s); if (tart.value) it.art = tart.value; else delete it.art; }); };
+    $$('input[name="ti-size"]', side).forEach(function (r) { r.onchange = function () { change(function (s) { cur(s).size = r.value; }); }; });
+    var dr = $("[data-ti-drop]", side), dn = $("[data-ti-dropn]", side), da = $("[data-ti-dropauto]", side);
+    function setDrop(v, from) {
+      v = Math.max(0, Math.min(600, Math.round(v)));
+      change(function (s) { cur(s).drop = v; }, { typing: "drop:" + ti });
+      if (from !== "range") dr.value = v;
+      if (from !== "num") dn.value = v;
+      dr.classList.remove("is-auto"); da.checked = false;
+    }
+    if (dr) dr.oninput = function () { setDrop(+dr.value, "range"); };
+    if (dn) dn.oninput = function () { var v = parseFloat(dn.value); if (!isNaN(v)) setDrop(v, "num"); };
+    if (da) da.onchange = function () { change(function (s) { var it = cur(s); if (da.checked) delete it.drop; else it.drop = +dr.value || 60; }); };
     var th = $("[data-tlhide]", side);
-    if (th) th.onclick = function () { change(function (s) { var it = s.timeline.items[ti]; if (it.hidden) delete it.hidden; else it.hidden = true; }); };
+    if (th) th.onclick = function () { change(function (s) { var it = cur(s); if (it.hidden) delete it.hidden; else it.hidden = true; }); };
+    var tdup = $("[data-tldup]", side);
+    if (tdup) tdup.onclick = function () {
+      change(function (s) { var items = s.timeline.items, c = clone(items[ti]); c.id = uniqueItemId(c.id || "item", items); items.splice(ti + 1, 0, c); });
+      st.sel.timeline = ti + 1; drawSide(); sendPreview();
+    };
     var tdel = $("[data-tldel]", side);
     if (tdel) tdel.onclick = function () {
       if (tdel.dataset.sure !== "1") { tdel.dataset.sure = "1"; tdel.textContent = "Sure? Delete"; return; }
@@ -598,10 +700,11 @@
       st.sel.timeline = null; drawSide(); sendPreview();
     };
   }
-  /* timeline arrows: swap with the neighbour shown above or below, within the same year */
+  /* timeline arrows when sorted by year: swap with the neighbour shown above or below, within the same year */
   function moveInYear(k, d) {
-    var conf = D().timeline, rows = timelineSorted(conf), at = rows.findIndex(function (r) { return r.k === k; }), other = rows[at + d];
-    if (!other || String(other.year) !== String(rows[at].year)) { toast("Change the year to move it to another year"); return; }
+    var conf = tlConf(), rows = timelineSorted(conf), at = rows.findIndex(function (r) { return r.k === k; }), other = rows[at + d];
+    var ya = rows[at].y ? rows[at].y.label : "", yb = other && other.y ? other.y.label : "";
+    if (!other || ya !== yb) { toast("Sorted by year: change the year, or choose As listed, to move it further"); return; }
     change(function (s) { var a = s.timeline.items, x = a[k]; a[k] = a[other.k]; a[other.k] = x; });
     st.sel.timeline = other.k; drawSide(); sendPreview();
   }
@@ -846,7 +949,7 @@
     });
   }
 
-  /* ---------- download ---------- */
+  /* ---------- save ---------- */
   function download() {
     var slugs = changedSlugs(), json = [];
     if (siteChanged()) json.push({ path: "content/site.json", base: st.site, mine: st.draftSite, why: "Front page: " + siteParts().join(", ") });
@@ -854,7 +957,7 @@
     if (!json.length) { toast("Nothing has changed yet"); return; }
     var dashes = json.some(function (f) { return /[\u2013\u2014]/.test(pretty(f.mine)); });
     window.Repo.save({
-      tool: "layout", title: "Download layout changes", json: json,
+      tool: "layout", title: "Save layout changes", message: "Layout: " + (siteChanged() ? siteParts() : []).concat(slugs.map(function (s) { return (st.titles[s] || s) + " page"; })).join(", "), json: json,
       notes: dashes ? ["Some text has long dashes (en or em). The writing rule is commas, semicolons, parentheses or periods."] : [],
       done: function (res) {
         var site = res.json["content/site.json"];

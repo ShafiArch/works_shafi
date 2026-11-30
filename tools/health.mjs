@@ -3,7 +3,8 @@
    commit and every Monday; also runs locally:  node tools/health.mjs [--offline]
 
    Errors (the site is or will be broken): unreadable JSON, works, shelf, contents
-   card or timeline entries pointing at nothing, missing images, unknown block types
+   card or timeline entries (and timeline groups) pointing at nothing, timeline
+   years that are not 2021 or a range such as 2024-25, missing images, unknown block types
    or cover drawings, an unknown front page style, pages loading different script
    versions, repository near its size limit.
    Warnings (worth fixing): dead external links, heavy images, long dashes, images
@@ -90,20 +91,37 @@ if (site) {
     (c.works || []).forEach((id) => { if (!ids.has(id)) errors.push(`${where} opens \`${id}\`, which is not in the works list.`); });
     if (c.url) { if (!isURL(c.url)) errors.push(`${where} has a web address that does not start with https://.`); else links.push([c.url, where]); }
   });
-  /* the timeline */
+  /* the timeline: the front page items, its groups, and the All projects list */
   const tl = site.timeline || {};
   const items = Array.isArray(tl.items) ? tl.items : [];
+  const YEAR = /^\d{4}(-(\d{2}|\d{4}))?$/;   // 2021, 2024-25 or 2014-2020
   if (site.front === "timeline" && !items.length) errors.push("The front page is set to the timeline, but it has no items. Add them in the layout editor, Timeline.");
+  if (tl.order && !["listed", "newest", "oldest"].includes(tl.order)) warnings.push(`The timeline order is \`${tl.order}\`; use listed, newest or oldest.`);
   const itemIds = new Set();
   items.forEach((it, i) => {
     const where = `timeline item ${i + 1} (\`${it.title || it.work || it.id}\`)`;
-    if (it.id) { if (itemIds.has(it.id)) warnings.push(`Two timeline items share the id \`${it.id}\`; their cover settings are shared.`); itemIds.add(it.id); }
+    if (it.id) { if (itemIds.has(it.id)) warnings.push(`Two timeline items share the id \`${it.id}\`; their cover settings and group pages are shared.`); itemIds.add(it.id); }
     if (it.work && !ids.has(it.work)) errors.push(`${where} points at \`${it.work}\`, which is not in the works list. It is skipped.`);
+    if (it.works !== undefined) {
+      if (!Array.isArray(it.works)) errors.push(`${where} has \`works\` that is not a list.`);
+      else {
+        it.works.forEach((id) => { if (!ids.has(id)) errors.push(`${where} groups \`${id}\`, which is not in the works list.`); });
+        if (it.works.length > 1 && !it.id) errors.push(`${where} groups several works but has no id, so its page (index.html?group=...) has no address.`);
+        if (it.work && it.works.length) warnings.push(`${where} has both \`work\` and \`works\`; the single work wins.`);
+      }
+    }
     if (it.art && !ART.has(it.art)) errors.push(`${where} asks for the drawing \`${it.art}\`, which does not exist.`);
-    if (it.year !== undefined && !/^\d{4}$/.test(String(it.year))) errors.push(`${where} has the year \`${it.year}\`; use four digits, such as 2021.`);
+    if (it.year !== undefined && it.year !== "" && !YEAR.test(String(it.year))) errors.push(`${where} has the year \`${it.year}\`; use four digits such as 2021, or a range with a hyphen such as 2024-25.`);
     if (it.url) { if (!isURL(it.url) && !/\.html/.test(it.url)) errors.push(`${where} has a web address that does not start with https://.`); else if (isURL(it.url)) links.push([it.url, where]); }
     if (it.size && !["s", "m", "l"].includes(it.size)) warnings.push(`${where} has the size \`${it.size}\`; use s, m or l.`);
+    if (it.drop !== undefined && !["auto", "short", "medium", "long"].includes(it.drop) && !(Number(it.drop) >= 0 && Number(it.drop) <= 600)) warnings.push(`${where} has the line length \`${it.drop}\`; use auto, or a number of pixels from 0 to 600.`);
   });
+  (works || []).forEach((e, i) => {
+    if (e && e.year !== undefined && e.year !== "" && !YEAR.test(String(e.year))) warnings.push(`\`${e.title || e.project || e.id}\` (works item ${i + 1}) has the year \`${e.year}\`; the timeline sorts by four digit years or ranges such as 2024-25.`);
+  });
+  const all = tl.all || {};
+  if (all.hide !== undefined && !Array.isArray(all.hide)) errors.push("`timeline.all.hide` should be a list of work ids.");
+  (Array.isArray(all.hide) ? all.hide : []).forEach((id) => { if (!ids.has(id)) notes.push(`All projects hides \`${id}\`, which is not in the works list (harmless).`); });
   (tl.phases || []).forEach((ph, i) => {
     if (!/^\d{4}$/.test(String(ph.from))) errors.push(`Timeline phase ${i + 1} (\`${ph.label || ""}\`) needs a four digit \`from\` year.`);
   });
@@ -118,8 +136,8 @@ if (site) {
   if (cv.books) Object.keys(cv.books).forEach((id) => { if (!ids.has(id)) warnings.push(`Cover settings exist for \`${id}\`, which is not in the works list (harmless; remove them in the cover tool if it is gone for good).`); });
   if (cv.contents && cv.contents.items) Object.keys(cv.contents.items).forEach((id) => { if (!cardIds.has(id)) notes.push(`Card cover settings exist for \`${id}\`, which is not a card any more (harmless).`); });
   if (cv.timeline && cv.timeline.items) {
-    const tlIds = new Set(items.map((it) => it.id || it.work));
-    Object.keys(cv.timeline.items).forEach((id) => { if (!tlIds.has(id)) notes.push(`Timeline cover settings exist for \`${id}\`, which is not on the timeline any more (harmless).`); });
+    const tlIds = new Set(items.map((it) => it.id || it.work).concat([...ids.keys()]));
+    Object.keys(cv.timeline.items).forEach((id) => { if (!tlIds.has(id)) notes.push(`Timeline cover settings exist for \`${id}\`, which is neither a timeline item nor a work any more (harmless).`); });
   }
 }
 

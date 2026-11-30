@@ -116,7 +116,12 @@
 .l-item:hover .l-row-btns, .l-item.is-sel .l-row-btns { visibility: visible; }
 .l-yr { font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; min-width: 30px; }
 .l-year-head { padding: 12px 6px 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: var(--ink-2); border-bottom: 1px solid var(--rule); list-style: none; }
-.l-tl-list .l-item { grid-template-columns: 34px 22px minmax(0, 1fr) auto; }
+.l-tl-list .l-item { grid-template-columns: 22px 26px minmax(0, 1fr) auto; }
+.l-drop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.l-drop input[type="range"] { flex: 1 1 160px; min-width: 120px; accent-color: var(--accent); }
+.l-drop input[type="range"].is-auto { opacity: 0.45; }
+.l-drop .m-check { margin: 0; }
+.l-warn { color: var(--accent); }
 .l-flag { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: var(--bg); font-size: 10px; font-weight: 700; }
 .l-note .l-flag { vertical-align: 1px; }
 .l-phase { display: grid; grid-template-columns: minmax(0, 1fr) 72px 72px auto auto; gap: 6px; align-items: center; margin-bottom: 6px; }

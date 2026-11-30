@@ -181,15 +181,24 @@
     canvas.style.setProperty("--art-y", lim(cs.y, -60, 20, 0));
   }
 
-  /* Which front page to show: ?front= in the address overrides site.json "front";
-     a ?group= link always uses the cards. */
+  /* Which front page to show: ?front= in the address overrides site.json "front".
+     ?all=1 is the timeline's All projects view. ?group=<id> opens the style that
+     has a group of that id (a timeline group item or a contents card); when both
+     do, the one that is the front page wins. */
   var FRONTS = ["shelf", "contents", "timeline"];
   var FRONT_NAMES = { shelf: "Bookshelf", contents: "Contents cards", timeline: "Timeline" };
   function frontStyle(site) {
-    var q = new URLSearchParams(location.search);
-    if (q.get("group")) return "contents";
-    var f = q.get("front") || (site && site.front) || "shelf";
-    return FRONTS.indexOf(f) > -1 ? f : "shelf";
+    var q = new URLSearchParams(location.search), f = q.get("front"), g = q.get("group");
+    if (FRONTS.indexOf(f) > -1) return f;
+    if (q.get("all")) return "timeline";
+    if (g && site) {
+      var inTl = ((site.timeline || {}).items || []).some(function (it) { return it && it.id === g && Array.isArray(it.works) && it.works.length; });
+      var inCt = ((site.contents || {}).cards || []).some(function (c) { return c && c.id === g; });
+      if (inTl && inCt) return liveFront(site) === "contents" ? "contents" : "timeline";
+      if (inTl) return "timeline";
+      if (inCt) return "contents";
+    }
+    return liveFront(site);
   }
   function liveFront(site) { var f = site && site.front; return FRONTS.indexOf(f) > -1 ? f : "shelf"; }
 

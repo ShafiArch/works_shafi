@@ -6,8 +6,8 @@
      Contents cards  the card drawings      covers.contents.default, covers.contents.items[card id]
      Timeline        the circle drawings    covers.timeline.default, covers.timeline.items[item id]
    Each has a default for all, plus optional values for single items. Changes stay
-   in this browser until downloaded as a zip (assets/repo.js); the zip changes only
-   "covers" in content/site.json. */
+   in this browser until saved (assets/repo.js: commit on GitHub or download a zip);
+   saving changes only "covers" in content/site.json. */
 (function () {
   "use strict";
 
@@ -77,6 +77,26 @@
   function target(sel) { var p = place(st.style); return sel === "default" ? p.def : (p.items[sel] = p.items[sel] || {}); }
   function siteWith(covers) { var s = clone(st.site), c = tidy(covers); if (Object.keys(c).length) s.covers = c; else delete s.covers; return s; }
   function changed() { return pretty(tidy(st.covers)) !== pretty(tidy(st.liveCovers)); }
+  /* which styles' settings changed, for the commit message */
+  function coverParts() {
+    var a = tidy(st.covers), b = tidy(st.liveCovers), out = [];
+    if (JSON.stringify([a["default"], a.books]) !== JSON.stringify([b["default"], b.books])) out.push("bookshelf");
+    if (JSON.stringify(a.contents) !== JSON.stringify(b.contents)) out.push("cards");
+    if (JSON.stringify(a.timeline) !== JSON.stringify(b.timeline)) out.push("timeline");
+    return out.length ? out : ["settings"];
+  }
+  /* the timeline circles: the front page items, then the works only in All projects */
+  function timelineItems(site, works) {
+    if (!window.Timeline) return [];
+    var seen = {}, out = [];
+    function add(it, tag) {
+      if (seen[it.id]) return; seen[it.id] = 1;
+      out.push({ id: it.id, title: it.title + (tag || ""), art: window.Covers.has(it.art) ? it.art : "web", n: out.length + 1, year: it.y ? it.y.label : "" });
+    }
+    window.Timeline.resolve(site, works).list.forEach(function (it) { add(it); });
+    window.Timeline.resolve(site, works, { all: true }).list.forEach(function (it) { add(it, " (All projects)"); });
+    return out;
+  }
   function styleOf(id) { return S.coverStyle({ covers: tidy(st.covers) }, id, st.style); }
 
   /* ---------- load ---------- */
@@ -98,7 +118,7 @@
     st.items.shelf = r.books.filter(function (it) { return it.shelf && it.shelf.art && window.Covers.has(it.shelf.art); })
       .map(function (it) { return { id: it.id, title: it.title, art: it.shelf.art, coverText: it.shelf.coverText || it.title, note: it.shelf.coverNote || it.subtitle || "", meta: [it.category, it.year].filter(Boolean).join(" · ") }; });
     st.items.contents = ((site.contents || {}).cards || []).map(function (c, i) { return { id: c.id, title: c.title || c.id, art: window.Covers.has(c.art) ? c.art : "web", n: i + 1 }; });
-    st.items.timeline = window.Timeline ? window.Timeline.resolve(site, r.works).map(function (it, i) { return { id: it.id, title: it.title, art: window.Covers.has(it.art) ? it.art : "web", n: i + 1, year: it.year }; }) : [];
+    st.items.timeline = timelineItems(site, r.works);
     buildTop(); drawStage(); drawSide(); status();
   }).catch(function (err) {
     $("[data-side]").innerHTML = '<p class="m-error">Could not load the site (' + esc(err.message) + "). Open this page from the published site or a local server.</p>";
@@ -263,11 +283,11 @@
     $$('.l-item[data-pick]:not([data-pick="default"])').forEach(function (li) { $(".l-w", li).textContent = hasOwn(li.dataset.pick) ? "own" : "default"; });
   }
 
-  /* ---------- download: only "covers" in site.json changes ---------- */
+  /* ---------- save: only "covers" in site.json changes ---------- */
   function download() {
     if (!changed()) { toast("Nothing has changed yet"); return; }
     window.Repo.save({
-      tool: "covers", title: "Cover animation settings",
+      tool: "covers", title: "Save cover animation settings", message: "Cover animation: " + coverParts().join(", "),
       json: [{ path: "content/site.json", base: st.site, mine: siteWith(st.covers), why: "Cover animation settings only" }],
       done: function (res) {
         var site = res.json["content/site.json"];

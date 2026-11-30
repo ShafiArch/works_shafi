@@ -1,9 +1,10 @@
 /* Site manager: add, edit and remove works (projects, websites, repositories),
-   choose where each appears (on the shelf, on the timeline, or hidden), pick
-   which of the three front page styles is live, and edit the top bar and site
-   settings. The arrangement of each front page style is in the layout editor.
-   Nothing is sent anywhere: work in progress stays in this browser until you
-   download the zip of changed files and upload it on GitHub (assets/repo.js). */
+   choose where each appears (on the shelf, in the timeline's All projects, or
+   hidden), pick which of the three front page styles is live, and edit the top
+   bar and site settings. The arrangement of each front page style (including the
+   timeline's front page items) is in the layout editor. Work in progress stays in
+   this browser until you save: commit on GitHub, or download a zip of the changed
+   files to upload (assets/repo.js). */
 (function () {
   "use strict";
 
@@ -75,17 +76,24 @@
 
   function placement(e) { return e.hidden ? "hidden" : "shown"; }
   function onShelf(e) { return st.site.carousel.indexOf(entryId(e)) > -1; }
-  function timelineItems() { var t = st.site.timeline = st.site.timeline || { title: "Timeline", phases: [], items: [] }; if (!Array.isArray(t.items)) t.items = []; return t.items; }
-  function onTimeline(e) { var id = entryId(e); return timelineItems().some(function (it) { return it.work === id; }); }
+  function timeline() { var t = st.site.timeline = st.site.timeline || { title: "Timeline", phases: [], items: [] }; if (!Array.isArray(t.items)) t.items = []; return t; }
+  function timelineItems() { return timeline().items; }
+  /* front page timeline items that show this work: as their one work, or in their group */
+  function timelineWith(e) { var id = entryId(e); return timelineItems().filter(function (it) { return it.work === id || (Array.isArray(it.works) && it.works.indexOf(id) > -1); }); }
+  function itemName(it) { if (it.title) return it.title; var w = it.work && st.site.works.filter(function (x) { return entryId(x) === it.work; })[0]; return w ? info(w).title : it.id || "item"; }
+  /* the timeline's All projects view shows every work except those in timeline.all.hide */
+  function hiddenFromAll() { var t = timeline(); return t.all && Array.isArray(t.all.hide) ? t.all.hide : ["awards"]; }
+  function inAll(e) { return hiddenFromAll().indexOf(entryId(e)) < 0; }
   function cardsWith(e) { var id = entryId(e); return ((st.site.contents || {}).cards || []).filter(function (c) { return (c.works || []).indexOf(id) > -1; }); }
   function setShelf(e, on) {
     var id = entryId(e), c = st.site.carousel, at = c.indexOf(id);
     if (on && at < 0) c.push(id); if (!on && at > -1) c.splice(at, 1);
   }
-  function setTimeline(e, on) {
-    var id = entryId(e), items = timelineItems();
-    if (on && !onTimeline(e)) items.push({ id: id, work: id, size: "m" });
-    if (!on) st.site.timeline.items = items.filter(function (it) { return it.work !== id; });
+  function setAll(e, on) {
+    var t = timeline(), id = entryId(e), hide = hiddenFromAll().slice(), at = hide.indexOf(id);
+    if (on && at > -1) hide.splice(at, 1);
+    if (!on && at < 0) hide.push(id);
+    t.all = t.all || {}; t.all.hide = hide;
   }
 
   /* ---------- output files ---------- */
@@ -268,7 +276,7 @@
   function renderWorks(main) {
     var works = st.site.works;
     main.innerHTML =
-      '<div class="m-head"><div><h1>Works</h1><p class="m-muted">Everything on the site, in work list order. Drag a row or use the arrows to reorder. <strong>Shelf</strong> and <strong>Timeline</strong> put a work on those front page styles; the order and look of each style is arranged in the <a href="layout.html">layout editor</a>.</p></div>' +
+      '<div class="m-head"><div><h1>Works</h1><p class="m-muted">Everything on the site, in work list order. Drag a row or use the arrows to reorder. <strong>Shelf</strong> puts a work on the bookshelf; <strong>All projects</strong> lists it in the timeline\'s All projects view, by year. The timeline\'s front page items, the cards and the order of each style are arranged in the <a href="layout.html">layout editor</a>.</p></div>' +
       '<button type="button" class="m-btn m-primary" data-add>Add a work</button></div>' +
       (works.length ? '<ol class="m-rows" data-list>' + works.map(function (e, i) {
         var it = info(e), t = typeOf(e), p = placement(e);
@@ -279,7 +287,8 @@
           '<span class="m-sub">' + esc([it.category, it.year].filter(Boolean).join(" · ")) + (t === "project" ? ' · <code>projects/' + esc(e.project) + "</code>" : t === "remote" ? " · <code>" + esc(e.project) + "</code>" : " · " + esc(it.url || "")) + "</span></span>" +
           '<span class="m-where">' +
           '<button type="button" class="m-where-btn" data-shelf="' + i + '" aria-pressed="' + onShelf(e) + '"' + (p === "hidden" ? " disabled" : "") + ' title="A book on the bookshelf">Shelf</button>' +
-          '<button type="button" class="m-where-btn" data-tl="' + i + '" aria-pressed="' + onTimeline(e) + '"' + (p === "hidden" ? " disabled" : "") + ' title="An item on the timeline, at its year">Timeline</button>' +
+          '<button type="button" class="m-where-btn" data-tl="' + i + '" aria-pressed="' + inAll(e) + '"' + (p === "hidden" ? " disabled" : "") + ' title="Listed in the timeline\'s All projects view, at its year">All projects</button>' +
+          (timelineWith(e).length ? '<span class="m-where-card" title="On the timeline front page, as these items">Timeline: ' + esc(timelineWith(e).map(itemName).join(", ")) + "</span>" : "") +
           (cardsWith(e).length ? '<span class="m-where-card" title="Opened by these contents cards">Card: ' + esc(cardsWith(e).map(function (c) { return c.title; }).join(", ")) + "</span>" : "") +
           "</span>" +
           select("place-" + i, [["shown", "On the site"], ["hidden", "Hidden"]], p, 'data-place="' + i + '" aria-label="Shown or hidden"') +
@@ -298,9 +307,9 @@
     $$("[data-shelf]", main).forEach(function (b) { b.onclick = function () { var e = works[+b.dataset.shelf]; setShelf(e, !onShelf(e)); saveDraft(); render(); }; });
     $$("[data-tl]", main).forEach(function (b) {
       b.onclick = function () {
-        var e = works[+b.dataset.tl], on = !onTimeline(e);
-        setTimeline(e, on); saveDraft(); render();
-        if (on && !info(e).year) toast("On the timeline. It has no year yet: give it one here (Edit) or in the layout editor.");
+        var e = works[+b.dataset.tl], on = !inAll(e);
+        setAll(e, on); saveDraft(); render();
+        if (on && !info(e).year) toast("In All projects. It has no year yet, so it sits at the end under Other works: give it one with Edit.");
       };
     });
     $$("[data-up]", main).forEach(function (b) { b.onclick = function () { if (moveIn(works, +b.dataset.up, -1)) { saveDraft(); render(); } }; });
@@ -325,7 +334,11 @@
     var e = st.site.works[i], id = entryId(e), at = st.site.carousel.indexOf(id);
     if (at > -1) st.site.carousel.splice(at, 1);
     // nothing on any front page may point at a work that is gone
-    if (st.site.timeline && Array.isArray(st.site.timeline.items)) st.site.timeline.items = st.site.timeline.items.filter(function (it) { return it.work !== id; });
+    if (st.site.timeline && Array.isArray(st.site.timeline.items)) {
+      st.site.timeline.items = st.site.timeline.items.filter(function (it) { return it.work !== id; });
+      st.site.timeline.items.forEach(function (it) { if (Array.isArray(it.works)) it.works = it.works.filter(function (w) { return w !== id; }); });
+      if (st.site.timeline.all && Array.isArray(st.site.timeline.all.hide)) st.site.timeline.all.hide = st.site.timeline.all.hide.filter(function (w) { return w !== id; });
+    }
     ((st.site.contents || {}).cards || []).forEach(function (c) { if (c.works) c.works = c.works.filter(function (w) { return w !== id; }); });
     st.site.works.splice(i, 1);
     if (typeOf(e) === "project") {
@@ -377,7 +390,7 @@
   var STYLE_TEXT = {
     shelf: "Books turning on a shelf, one open at a time, with its drawn cover.",
     contents: "Numbered cards with a grey block and a line drawing, like a contents page.",
-    timeline: "Works by year, hanging from a time bar on dashed lines, in accent circles."
+    timeline: "Selected works by year, hanging from a time bar on dashed lines, in accent circles, with a button to All projects."
   };
   function renderFront(main) {
     var s = st.site, live = S.liveFront(s), works = s.works.filter(function (e) { return !e.hidden; });
@@ -393,14 +406,13 @@
           '<span class="m-front-btns">' + (m === live ? '<span class="m-front-live">Front page now</span>' : '<button type="button" class="m-btn m-small" data-front="' + m + '">Make it the front page</button>') +
           '<a class="m-btn m-small" href="layout.html?front=' + m + '">Arrange</a><a class="m-btn m-small" href="index.html?front=' + m + '" target="_blank" rel="noopener">Preview the published</a></span></div>';
       }).join("") + "</div>" +
-      '<h2 class="m-h2">Where each work appears</h2><p class="m-muted">Shelf and Timeline can be switched for each work in the Works tab. Cards gather works by theme and are set in the layout editor.</p>' +
-      '<table class="m-table m-table-left"><thead><tr><th>Work</th><th>Shelf</th><th>Timeline</th><th>Cards</th></tr></thead><tbody>' + works.map(function (e) {
+      '<h2 class="m-h2">Where each work appears</h2><p class="m-muted">Shelf and All projects can be switched for each work in the Works tab. The timeline\'s front page items and the cards gather works and are set in the layout editor.</p>' +
+      '<table class="m-table m-table-left"><thead><tr><th>Work</th><th>Year</th><th>Shelf</th><th>Timeline</th><th>All projects</th><th>Cards</th></tr></thead><tbody>' + works.map(function (e) {
         var it = info(e), c = cardsWith(e);
-        return "<tr><td>" + esc(it.title) + "</td><td>" + (onShelf(e) ? "yes" : "") + "</td><td>" + (onTimeline(e) ? (it.year || timelineYear(e) || "no year") : "") + "</td><td>" + esc(c.map(function (x) { return x.title; }).join(", ")) + "</td></tr>";
+        return "<tr><td>" + esc(it.title) + "</td><td>" + esc(it.year || "") + "</td><td>" + (onShelf(e) ? "yes" : "") + "</td><td>" + esc(timelineWith(e).map(itemName).join(", ")) + "</td><td>" + (inAll(e) ? "yes" : "") + "</td><td>" + esc(c.map(function (x) { return x.title; }).join(", ")) + "</td></tr>";
       }).join("") + "</tbody></table>";
     $$("[data-front]", main).forEach(function (b) { b.onclick = function () { s.front = b.dataset.front; saveDraft(); render(); toast("Front page: " + S.FRONT_NAMES[b.dataset.front].toLowerCase() + ", once uploaded"); }; });
   }
-  function timelineYear(e) { var id = entryId(e), it = timelineItems().filter(function (x) { return x.work === id; })[0]; return it && it.year ? String(it.year) : ""; }
 
   function navWarn(h) {
     if (!h || h === "https://") return "Add the address.";
@@ -484,23 +496,23 @@
     var files = changes(), paths = Object.keys(files).sort(), c = check();
     var removed = Object.keys(st.removed).filter(function (s) { return st.removed[s]; });
     main.innerHTML =
-      '<div class="m-head"><div><h1>Review and download</h1><p class="m-muted">Only the files that changed go into the zip, and in <code>content/site.json</code> only the parts you changed: the rest keeps what is on GitHub, so the tools never undo each other.</p></div></div>' +
-      (c.errs.length ? '<div class="m-alert is-bad"><strong>Fix before downloading</strong><ul>' + c.errs.map(function (e) { return "<li>" + esc(e) + "</li>"; }).join("") + "</ul></div>" : "") +
+      '<div class="m-head"><div><h1>Review and save</h1><p class="m-muted">Only the files that changed are saved, and in <code>content/site.json</code> only the parts you changed: the rest keeps what is on GitHub, so the tools never undo each other.</p></div></div>' +
+      (c.errs.length ? '<div class="m-alert is-bad"><strong>Fix before saving</strong><ul>' + c.errs.map(function (e) { return "<li>" + esc(e) + "</li>"; }).join("") + "</ul></div>" : "") +
       (c.warns.length ? '<div class="m-alert"><strong>Worth a look</strong><ul>' + c.warns.map(function (e) { return "<li>" + esc(e) + "</li>"; }).join("") + "</ul>" +
         (c.dashes ? '<button type="button" class="m-btn m-small" data-fixdash>Replace long dashes with commas</button>' : "") + "</div>" : "") +
       (paths.length ? '<table class="m-table"><thead><tr><th>File</th><th>Change</th><th>Size</th><th></th></tr></thead><tbody>' + paths.map(function (p) {
         var f = files[p], size = f.blob ? f.blob.size : new Blob([f.text]).size;
         return "<tr><td><code>" + esc(p) + "</code></td><td>" + esc(f.why) + "</td><td>" + fmtSize(size) + '</td><td><button type="button" class="m-btn m-small" data-one="' + attr(p) + '">Download</button></td></tr>';
       }).join("") + "</tbody></table>" +
-        '<div class="m-download"><button type="button" class="m-btn m-primary m-big" data-zip' + (c.errs.length ? " disabled" : "") + ">Download changes (.zip)</button>" +
-        '<span class="m-muted">' + paths.length + " file" + (paths.length === 1 ? "" : "s") + ". The next window shows how to upload them.</span></div>" : '<p class="m-empty">Nothing has changed yet.</p>') +
+        '<div class="m-download"><button type="button" class="m-btn m-primary m-big" data-zip' + (c.errs.length ? " disabled" : "") + ">Save changes</button>" +
+        '<span class="m-muted">' + paths.length + " file" + (paths.length === 1 ? "" : "s") + ". Next: commit on GitHub, or download a zip.</span></div>" : '<p class="m-empty">Nothing has changed yet.</p>') +
       (removed.length ? '<div class="m-alert"><strong>Folders of removed projects</strong><p>' + removed.map(function (s) { return "<code>projects/" + esc(s) + "/</code>"; }).join(", ") + "</p>" +
-        '<p class="m-hint">An upload cannot delete files. After uploading, delete these folders on GitHub if you no longer need them: open the folder, then the menu (three dots), <strong>Delete directory</strong>, and commit.</p></div>' : "") +
-      '<h2 class="m-h2">How the upload works</h2><ol class="m-steps">' +
-      "<li><strong>Download changes</strong> compares your draft with GitHub, then saves a zip with only the changed files.</li>" +
-      '<li>Unzip it and drag the folders it holds into <a href="https://github.com/' + esc(window.Repo.name()) + '/upload/main" target="_blank" rel="noopener">the upload page of ' + esc(window.Repo.name()) + "</a>, then <strong>Commit changes</strong>.</li>" +
-      "<li>Back here, press <strong>I have uploaded it</strong>. The tool checks GitHub and clears your draft. The site updates in about a minute.</li></ol>" +
-      '<p class="m-muted">Images you added live only in this tab until you download them, so download before closing it.</p>';
+        '<p class="m-hint">Commit on GitHub deletes these folders for you. A zip upload cannot delete files: after uploading, delete them on GitHub (open the folder, the menu with three dots, <strong>Delete directory</strong>, and commit).</p></div>' : "") +
+      '<h2 class="m-h2">Two ways to save</h2><ol class="m-steps">' +
+      "<li><strong>Commit on GitHub</strong>: GitHub opens a new issue with your change filled in. Press <strong>Create</strong>; a workflow in the repository commits it under your name and closes the issue, usually within a minute. For text changes; images go with the zip.</li>" +
+      '<li><strong>Download the zip</strong>: unzip it and drag the folders it holds into <a href="https://github.com/' + esc(window.Repo.name()) + '/upload/main" target="_blank" rel="noopener">the upload page of ' + esc(window.Repo.name()) + "</a>, then <strong>Commit changes</strong>, and press <strong>I have uploaded it</strong> back here.</li>" +
+      "<li>Either way the tool checks GitHub and clears your draft. The site updates about a minute after the commit.</li></ol>" +
+      '<p class="m-muted">Images you added live only in this tab until you save them, so save before closing it.</p>';
     var zip = $("[data-zip]", main);
     if (zip) zip.onclick = downloadNow;
     $$("[data-one]", main).forEach(function (b) {
@@ -520,8 +532,8 @@
     });
     var removed = Object.keys(st.removed).filter(function (s) { return st.removed[s] && !st.site.works.some(function (e) { return e.project === s; }); });
     window.Repo.save({
-      tool: "site", title: publishMessage(Object.keys(files)), json: json, files: other,
-      notes: removed.length ? ["After uploading, delete these folders on GitHub by hand: " + removed.map(function (s) { return "<code>projects/" + esc(s) + "/</code>"; }).join(", ") + "."] : [],
+      tool: "site", title: "Save site changes", message: publishMessage(Object.keys(files)), json: json, files: other,
+      remove: removed.map(function (s) { return "projects/" + s; }),
       done: function (res) {
         // what is now on GitHub becomes the new starting point
         var merged = res.json["content/site.json"];
@@ -618,7 +630,7 @@
     var it = e ? info(e) : { shelf: {} };
     F = {
       index: index, isNew: !e, type: t, place: e ? placement(e) : "shown", position: "end",
-      shelf: e ? onShelf(e) : true, timeline: e ? onTimeline(e) : true,
+      shelf: e ? onShelf(e) : true, timeline: e ? inAll(e) : true,
       title: e ? (e.title || (t === "project" ? it.title : "")) : "",
       subtitle: e ? (e.subtitle != null ? e.subtitle : t === "project" ? it.subtitle : "") : "",
       category: e ? (e.category != null ? e.category : t === "project" ? it.category : "") : "",
@@ -700,8 +712,8 @@
         return '<label><input type="radio" name="place" value="' + o[0] + '"' + (F.place === o[0] ? " checked" : "") + "><span>" + o[1] + "</span></label>";
       }).join("") + "</div>" +
       '<label class="m-check"><input type="checkbox" name="shelf"' + (F.shelf ? " checked" : "") + "> A book on the bookshelf</label>" +
-      '<label class="m-check"><input type="checkbox" name="timeline"' + (F.timeline ? " checked" : "") + "> An item on the timeline, at its year</label>" +
-      '<p class="m-hint">Contents cards gather works by theme; add this work to a card in the <a href="layout.html?front=contents">layout editor</a>. The order on the shelf and the look of the timeline are arranged there too.</p>' +
+      '<label class="m-check"><input type="checkbox" name="timeline"' + (F.timeline ? " checked" : "") + "> Listed in the timeline's All projects, at its year</label>" +
+      '<p class="m-hint">The timeline\'s front page items and the contents cards gather works by theme; add this work to them in the <a href="layout.html?front=timeline">layout editor</a>. The order on the shelf is arranged there too.</p>' +
       (F.isNew ? field("Position", select("position", [["end", "At the end of the work list and shelf"], ["start", "At the start"]], F.position)) : "") +
       "</section>" +
 
@@ -1074,9 +1086,16 @@
         var at = c.indexOf(oldId);
         if (shown && F.shelf) { if (at > -1) c[at] = id; else c.push(id); }
         else if (at > -1) c.splice(at, 1);
-        if (oldId !== id) timelineItems().forEach(function (it) { if (it.work === oldId) { it.work = id; it.id = id; } });
+        if (oldId !== id) {
+          timelineItems().forEach(function (it) {
+            if (it.work === oldId) { it.work = id; if (it.id === oldId) it.id = id; }
+            if (Array.isArray(it.works)) it.works = it.works.map(function (w) { return w === oldId ? id : w; });
+          });
+          var t = timeline(); if (t.all && Array.isArray(t.all.hide)) t.all.hide = t.all.hide.map(function (w) { return w === oldId ? id : w; });
+          ((st.site.contents || {}).cards || []).forEach(function (c) { if (c.works) c.works = c.works.map(function (w) { return w === oldId ? id : w; }); });
+        }
       }
-      setTimeline(entry, shown && F.timeline);
+      setAll(entry, F.timeline);
       saveDraft();
       var title = F.title || id, wasNew = F.isNew;
       closeEditor(); render();

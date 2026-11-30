@@ -1,0 +1,107 @@
+# Commit from the site tools, without a token in the tools.
+#
+# In any site tool, Save changes, Commit on GitHub opens a new issue with the change
+# filled in (assets/repo.js). Creating that issue starts this workflow, which
+#   1. applies the change (tools/apply-commit.mjs: only content/site.json,
+#      projects/<folder>/project.json and removed project folders),
+#   2. checks the site (tools/health.mjs); a change that would break it is not committed,
+#   3. commits to main under the owner's name and asks GitHub Pages to rebuild,
+#   4. writes the result on the issue and closes it.
+# Only issues opened by the owner (or a collaborator) count; any other issue is ignored.
+# If it fails, the reason is on the issue; fix it in the tool and save again, or
+# reopen the issue to try the same change again.
+name: Commit from the site tools
+
+on:
+  issues:
+    types: [opened, reopened]
+
+permissions:
+  contents: write
+  issues: write
+  pages: write
+
+concurrency:
+  group: commit-from-tools
+  cancel-in-progress: false
+
+jobs:
+  commit:
+    if: >-
+      contains(github.event.issue.body, '<!-- works-commit:v1 -->') &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.issue.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Apply the change
+        id: apply
+        env:
+          BODY: ${{ github.event.issue.body }}
+          TITLE: ${{ github.event.issue.title }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: node tools/apply-commit.mjs
+
+      - name: Check the site
+        id: health
+        if: steps.apply.outputs.changed == 'yes'
+        run: node tools/health.mjs --offline --report "$RUNNER_TEMP/health.md"
+
+      - name: Commit and push
+        id: commit
+        if: steps.apply.outputs.changed == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -A content projects
+          if git diff --cached --quiet; then
+            echo "sha=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git -c user.name="Shafiul Islam" -c user.email="145989139+ShafiArch@users.noreply.github.com" commit -F "$RUNNER_TEMP/works-commit-message.txt"
+          # if main moved meanwhile, replay this commit on top of it
+          git push || { git -c user.name="Shafiul Islam" -c user.email="145989139+ShafiArch@users.noreply.github.com" pull --rebase origin main && git push; }
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # a push made by a workflow does not always start the Pages build; ask for one
+          gh api -X POST "repos/${{ github.repository }}/pages/builds" >/dev/null 2>&1 || echo "Could not request a Pages build (it usually starts on its own)."
+
+      - name: Report on the issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+          OUTCOME: ${{ job.status }}
+          SUMMARY: ${{ steps.apply.outputs.summary }}
+          ERROR: ${{ steps.apply.outputs.error }}
+          SHA: ${{ steps.commit.outputs.sha }}
+          HEALTH: ${{ steps.health.outcome }}
+          SERVER: ${{ github.server_url }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create site-tools --color 5319E7 --description "Changes committed from the site tools" --force >/dev/null 2>&1 || true
+          gh issue edit "$NUMBER" --add-label site-tools >/dev/null 2>&1 || true
+          note="$RUNNER_TEMP/note.md"
+          if [ "$OUTCOME" = "success" ]; then
+            if [ -n "$SHA" ]; then
+              printf 'Committed as %s/%s/commit/%s\n\n%s\n\nThe site updates in about a minute.\n' "$SERVER" "$REPO" "$SHA" "$SUMMARY" > "$note"
+            else
+              printf '%s\n\nNothing to commit: the repository already had this change.\n' "$SUMMARY" > "$note"
+            fi
+            gh issue comment "$NUMBER" --body-file "$note"
+            gh issue close "$NUMBER"
+          else
+            {
+              echo "This change was **not committed**."
+              echo
+              if [ -n "$ERROR" ]; then echo "$ERROR"; echo; fi
+              if [ "$HEALTH" = "failure" ] && [ -f "$RUNNER_TEMP/health.md" ]; then echo "The site check found problems with it:"; echo; cat "$RUNNER_TEMP/health.md"; echo; fi
+              echo "Fix it in the tool and save again, or reopen this issue to try the same change again. [Run]($RUN_URL)"
+            } > "$note"
+            gh issue comment "$NUMBER" --body-file "$note"
+          fi

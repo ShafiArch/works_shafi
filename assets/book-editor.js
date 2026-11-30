@@ -1,7 +1,7 @@
 /* Book effect editor: sliders from a flat block to a full book, for the
    Bookshelf front page, previewed on the real page (always the shelf, whichever
    style is live). Saves site.json "book". Changes stay in this browser until
-   downloaded as a zip (assets/repo.js). */
+   saved (assets/repo.js: commit on GitHub or download a zip). */
 (function () {
   "use strict";
 
@@ -192,11 +192,11 @@
     $$("[data-reset]", side).forEach(function (b) { b.onclick = function () { snapshot(); delete st.book[b.dataset.reset]; drawSide(); saveDraft(); send(); }; });
   }
 
-  /* download: only "book" in site.json changes */
+  /* save: only "book" in site.json changes */
   function download() {
     if (!changed()) { toast("Nothing has changed yet"); return; }
     window.Repo.save({
-      tool: "book", title: "Book effect settings",
+      tool: "book", title: "Save book effect settings", message: "Book effect settings",
       json: [{ path: "content/site.json", base: st.site, mine: siteWith(st.book), why: "Book effect only" }],
       done: function (res) {
         var site = res.json["content/site.json"];

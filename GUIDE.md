@@ -15,7 +15,7 @@ Plain HTML, CSS and JavaScript on GitHub Pages. No build step, no framework, no 
 | `projects/<folder>/*.webp` | That project's pages, `01.webp`, `02.webp` and on. The `w/` folder beside them holds the light copies the pages show (made for you, see section 11). |
 | `projects/_template/project.json` | A copy-ready example that uses every block type. It is not on the site. |
 | `themes/themes.js`, `themes/*.css` | Which theme is live, the list of themes, and one file per theme. |
-| `assets/` | The code: `front.js` picks the front page style, `shelf.js`, `contents.js` and `timeline.js` draw the three styles, `project.js` the project pages, `covers.js` the drawings, `site.css` the layout and motion. The tools: `manage.js`, `layout.js`, `covers-editor.js`, `book-editor.js`, and `repo.js` (reading GitHub and making the zip). |
+| `assets/` | The code: `front.js` picks the front page style, `shelf.js`, `contents.js` and `timeline.js` draw the three styles, `project.js` the project pages, `covers.js` the drawings, `site.css` the layout and motion. The tools: `manage.js`, `layout.js`, `covers-editor.js`, `book-editor.js`, and `repo.js` (reading GitHub, and saving: the commit issue or the zip). |
 | `tools/health.mjs`, `.github/workflows/health.yml` | Site upkeep: light copies of new images, then the health check. |
 | `tools/images.py` | Exports PSD, TIF, PNG or JPG to WebP, makes book covers, makes the light copies. |
 | `_archive/` | The old portfolio cover and blank filler pages, kept out of the site. |
@@ -23,46 +23,55 @@ Plain HTML, CSS and JavaScript on GitHub Pages. No build step, no framework, no 
 
 ## 2. Saving your changes, and the site upkeep
 
-### Download, upload, done
+### Save changes: commit on GitHub, or download a zip
 
-The tools never write to GitHub and need no token or login. Your work stays in your browser as a draft (you can close the tab and come back) until you save it:
+The tools hold no token and never write to GitHub by themselves. Your work stays in your browser as a draft (you can close the tab and come back) until you save it. Press **Save changes** in any tool (in the site manager, the **Save** tab). It compares your draft with what is on GitHub now and lists what changed. In `content/site.json` only the parts you changed are yours; everything else keeps what is on GitHub, so one tool never undoes another. If something you changed was also changed on GitHub since you opened the tool, it says so and asks before going on. Then choose one of two ways; both commit under your own name.
 
-1. Press **Download changes** in any tool. It compares your draft with what is on GitHub now and lists the files that changed. In `content/site.json` only the parts you changed are yours; everything else keeps what is on GitHub, so one tool never undoes another. If something you changed was also changed on GitHub since you opened the tool, it says so and asks before going on.
-2. Press **Download the zip**. You get `works-<tool>-<date>.zip`, holding only the changed files and a short `UPLOAD-NOTES.txt`.
-3. Unzip it. Open the upload page the tool links to (*Open GitHub upload*, which is https://github.com/ShafiArch/works_shafi/upload/main), drag the unzipped folders (`content`, `projects`; not the zip) into the page, write a short note and press **Commit changes**. Files with the same path are replaced; nothing else in the repository changes.
-4. Back in the tool, press **I have uploaded it**. The tool checks GitHub; once it sees your files it clears the draft and starts from them. The site updates about a minute after the commit.
+**Commit on GitHub** (for text changes: the front page, the timeline, works, top bar, settings, cover and book settings, project text and layout):
 
-An upload cannot delete files. When you remove a project, the site manager tells you which folder to delete by hand on GitHub (open the folder, the menu with three dots, **Delete directory**, commit).
+1. Press **Commit on GitHub**. GitHub opens in a new tab with a new issue already filled in: a title, a list of what changes, and a block of code holding the change.
+2. Signed in as yourself, press **Create** (in some layouts *Submit new issue*). Change nothing in the text.
+3. Stay in the tool. The workflow *Commit from the site tools* applies the change, checks the site, commits it under your name and closes the issue with a link to the commit, usually within a minute. The tool notices, clears your draft and says so. The site updates about a minute after the commit.
+
+If something is wrong (the site check found a problem, or the text was edited), the commit does not happen: the issue stays open with the reason. Fix it in the tool and save again, or reopen the issue to try the same change again. Only issues you open count; anyone else's issue is ignored. Very long changes do not fit in the address: the tool then puts the text on your clipboard and asks you to paste it into the description box before pressing Create.
+
+**Download the zip** (always works, and the only way for images):
+
+1. Press **Download the zip**. You get `works-<tool>-<date>.zip`, holding only the changed files and a short `UPLOAD-NOTES.txt`.
+2. Unzip it. Open the upload page the tool links to (*Open GitHub upload*, which is https://github.com/ShafiArch/works_shafi/upload/main), drag the unzipped folders (`content`, `projects`; not the zip) into the page, write a short note and press **Commit changes**. Files with the same path are replaced; nothing else in the repository changes.
+3. Back in the tool, press **I have uploaded it**. The tool checks GitHub; once it sees your files it clears the draft and starts from them.
+
+When you remove a project in the site manager, **Commit on GitHub** also deletes its folder. An upload cannot delete files, so with the zip the tool tells you which folder to delete by hand on GitHub (open the folder, the menu with three dots, **Delete directory**, commit).
 
 ### The site upkeep
 
 After every commit, every Monday morning, and by hand (the **Site upkeep** workflow in the repository's **Actions** tab, *Run workflow*), GitHub:
 
 * makes the light copy of every new or replaced project image (section 11) and commits it under your name, and
-* checks the whole site: JSON files the site cannot read; works, shelf, cards or timeline items pointing at missing works; images referenced but not uploaded; unknown block types or drawings; an unknown front page style; pages loading different script versions; dead links (weekly); heavy images; images without their light copy; long dashes; and timeline years still marked to confirm when the timeline is the live front page.
+* checks the whole site: JSON files the site cannot read; works, shelf, cards, timeline items or timeline groups pointing at missing works; timeline years that are neither a year nor a range such as 2024-25; images referenced but not uploaded; unknown block types or drawings; an unknown front page style; pages loading different script versions; dead links (weekly); heavy images; images without their light copy; long dashes; and timeline years still marked to confirm when the timeline is the live front page.
 
 When it finds errors (or, on the weekly run, warnings) it opens an issue labelled **site-health**, and GitHub emails you. Fix the problem, and the next clear check closes the issue by itself. Run it on your computer with `node tools/health.mjs` (add `--offline` to skip the links).
 
 ## 3. The site manager
 
-Open **https://shafiarch.github.io/works_shafi/manage.html**. It reads the site as it is on GitHub, lets you change it, and gives you the changed files as a zip (section 2).
+Open **https://shafiarch.github.io/works_shafi/manage.html**. It reads the site as it is on GitHub, lets you change it, and saves it with a commit on GitHub or a zip (section 2).
 
-* **Works:** every entry in work list order. Drag rows or use the arrows. Each row has two toggles, **Shelf** (a book on the bookshelf) and **Timeline** (an item on the timeline, at its year), shows the contents cards that open it, and a choice of *On the site* or *Hidden* (hidden takes it off everything). Edit opens the editor; *Layout* opens its page in the layout editor; Remove asks once more, and also takes the work off the timeline and out of the cards.
+* **Works:** every entry in work list order. Drag rows or use the arrows. Each row has two toggles, **Shelf** (a book on the bookshelf) and **All projects** (listed in the timeline's All projects view, at its year), shows the timeline items and contents cards that include it, and a choice of *On the site* or *Hidden* (hidden takes it off everything). Edit opens the editor; *Layout* opens its page in the layout editor; Remove asks once more, and also takes the work off the timeline, out of its groups and out of the cards.
 * **Add a work:** choose the type first, and the form changes to suit it.
   * *Project*: a folder in this repository. Folder name, title, description, category, year, buttons under the title, facts, introduction, images (converted to WebP and resized in the browser; export PSD files to JPG or PNG first) and the page content blocks.
   * *Website*: a web address, opened in a new tab or inside the site.
   * *Repository*: a GitHub address; *Fill details from GitHub* reads the name, description and year.
   * *Project from another site*: the address of a folder with a project.json on another GitHub Pages site.
-  * *Where it appears*: on the site or hidden, a book on the shelf, an item on the timeline.
+  * *Where it appears*: on the site or hidden, a book on the shelf, listed in All projects. The timeline's front page items are chosen in the layout editor.
   * The book settings: spine text, spine colour, cover (line drawing, image with crop, or title only), cover title and cover description, with a live preview.
 * **Buttons under a project title:** *Buttons under the title* takes one per line, `Label | https://address` (the first is filled). Target2Plan uses it for its web app, source and project site.
 * **Images on white that should sit on the page:** add `"blend": true` to an image or gallery block in `project.json`. The white of the image takes the page colour (light themes; in Night the image stays as it is).
-* **Front page:** the three styles, **Bookshelf**, **Contents cards** and **Timeline**. The one marked *Front page now* is what visitors see; *Make it the front page* switches (live once uploaded). *Arrange* opens that style in the layout editor. Below, a table shows where each work appears. To look at a style without changing anything, add `?front=shelf`, `?front=contents` or `?front=timeline` to the address.
+* **Front page:** the three styles, **Bookshelf**, **Contents cards** and **Timeline**. The one marked *Front page now* is what visitors see; *Make it the front page* switches (live once saved). *Arrange* opens that style in the layout editor. Below, a table shows where each work appears: its year, the shelf, the timeline items that show it, All projects, and the cards. To look at a style without changing anything, add `?front=shelf`, `?front=contents` or `?front=timeline` to the address.
 * **Top bar:** add, remove and reorder links. Web addresses open in a new tab; *Add the Work list link* adds the link that opens the list.
 * **Site settings:** name, tagline, footer text, the repository the tools read from.
-* **Download:** checks for problems, lists the changed files, then **Download changes (.zip)**.
+* **Save:** checks for problems, lists the changed files, then **Save changes** (section 2).
 
-Images added in the manager live only in that browser tab until you download, so download before closing it.
+Images added in the manager live only in that browser tab until you save them (with the zip), so save before closing it.
 
 ## 4. The layout editor
 
@@ -72,16 +81,18 @@ The right side is the real page; the buttons above it show it as Desktop, Laptop
 
 * **Bookshelf:** the books on the shelf, left to right (drag, arrows, × takes one off, *Put a work on the shelf* adds one); how many seconds before the shelf turns to the next book (0 stops it); the Work list button under the front page. The look of the books is in the book effect editor.
 * **Contents cards:** the heading; cards in a row (Auto, or 4 to 8 on wide screens; tablets show four and phones two); where the numbers sit (alternate, all at the top, all at the bottom); the drafting grid on or off. The cards: drag to reorder, add, duplicate, delete; for the selected card its title, drawing, up to three lines, and what it opens: tick one work to open it directly, several to open a page of their own cards (`index.html?group=<card id>`), or fill a web address. A card with nothing to open and no lines shows *In preparation*.
-* **Timeline:** after the project steps infographic. The title and the line under it; oldest or newest first; most items in a row (Auto fits the screen, about six on a wide screen, two on a phone); the heading for items without a year.
-  * *Phases* are written in the grey bar over the years they span (for example your studies or practice): a label, from and to.
-  * *Items* are listed by year. Add a work, or a milestone (an award, a talk: a title, a year, lines and a drawing, with an optional web address). For the selected item: its work, its year (empty uses the work's year), title and lines (empty use the work's), drawing, web address, the circle (small, medium, large) and the line down from the bar (auto staggers the items, as in the reference). The arrows change the order within a year; the year itself moves an item between years.
-  * **Years to confirm:** a year that was filled in as a guess carries a **?** mark. Check each one, correct it, and untick *Year still to confirm* (for phases, the **?** beside it). The editor counts how many are left.
+* **Timeline** (the front page now): after the project steps infographic, a few highlights on a time bar, and a button, top right, to **All projects**, every work by year. *Preview* at the top switches the preview between the front page and All projects.
+  * *Page:* the title and the line under it; the order (**As listed**, the order you arrange; or newest or oldest first by year); most items in a row (Auto keeps seven in one row on a wide screen, even rows on smaller screens, two on a phone); the heading for items without a year (empty shows none); the All projects button and its text.
+  * *Front page items:* drag them or use the arrows. Add a work, **a group** (several works behind one circle, such as Grad Works: it opens its own timeline of those works), **a link** (any web address, such as the Flipbook) or a milestone. For the selected item: what it opens (one work, a group with its works ticked, a web address, or nothing), title, year, up to three lines, drawing, the circle (small, medium, large) and the line down from the bar, in pixels with the slider (0 to 600) or *Auto*, which staggers the items. Hide, duplicate or delete it.
+  * *Years* are written as a year, `2021`, or a range with a hyphen, `2024-25` or `2014-2020`. An item for one work uses the work's year when its own is empty.
+  * *All projects:* its title and line, newest or oldest first, the heading for works without a year, and the works left out (Awards by default). Every other work shows, with its own year, drawing and description.
+  * *Phases* (optional) are written in the bar over the years they span: a label, from and to. Without phases the bar is a thin line.
 * **Project pages:** pick a project at the top.
   * *Header:* title left or centred; facts beside the introduction or below it in columns; introduction size and alignment; the title, description, category, year, introduction and facts.
   * *Blocks:* drag to reorder, add new blocks after the selected one, duplicate, hide or delete, and edit each block's text, captions and image files.
   * *Layout of a block,* all from fixed choices so a page cannot break: width (Full, Wide, Two thirds, Half, Third), row (a new row, or beside the block before when the widths fit), position in the row, vertical alignment, space above; images: original shape or cropped, with the part to keep in view; galleries: **Separate** or **Joined, as a spread** (two pages side by side with no gap, like the book; on phones they stack); text: heading beside or above, size, paragraph alignment.
   * *What adapts by itself:* on half screens and tablets, Third becomes Half and anything wider becomes Full; on phones every block is full width and stacked. These rules are in `assets/site.css`, so content can never override them.
-* **Undo and redo** with the arrows or Ctrl+Z / Ctrl+Shift+Z. *Revert* goes back to the published version of the style or project you are on. **Download changes** saves as in section 2.
+* **Undo and redo** with the arrows or Ctrl+Z / Ctrl+Shift+Z. *Revert* goes back to the published version of the style or project you are on. **Save changes** saves as in section 2.
 
 In `project.json` the layout is stored as a `layout` object on each block, for example `"layout": { "width": "half", "beside": true }`; a spread is `{ "type": "gallery", "columns": 2, "joined": true, "items": [...] }`.
 
@@ -93,9 +104,10 @@ Open **https://shafiarch.github.io/works_shafi/covers.html**. The same line draw
 * **One item:** click it. Changing a value gives that one its own setting (marked *own*); the arrow beside a value returns it to the default; *Use the defaults* clears all of its own settings.
 * **Drawing:** *Size* (40 to 200 percent), *Move left or right* and *Move up or down* (in percent of the box width), *Speed* (0 holds a still frame, 100 is normal, up to 300).
 * **Lines (ink)** and **Accent**, each on its own: *Thickness* (20 to 400 percent) and *Opacity*.
-* Undo and redo, *Revert all*, and **Download changes**: the zip changes only the `covers` part of `content/site.json`.
+* Undo and redo, *Revert all*, and **Save changes**: only the `covers` part of `content/site.json` changes.
+* The timeline circles hold small outline drawings (size 0.62 of the circle's drawing box, thin lines); the list shows the front page items, then the works that are only in All projects.
 
-In `content/site.json` the settings look like `"covers": { "default": {...}, "books": { "lego-city": { "size": 1.3 } }, "contents": { "default": {...}, "items": {...} }, "timeline": { "default": { "size": 1.12 }, "items": {...} } }`.
+In `content/site.json` the settings look like `"covers": { "default": {...}, "books": { "lego-city": { "size": 1.3 } }, "contents": { "default": {...}, "items": {...} }, "timeline": { "default": { "size": 0.62, "ink": { "weight": 0.9 } }, "items": {...} } }`.
 
 ## 6. The book effect editor
 
@@ -103,21 +115,21 @@ Open **https://shafiarch.github.io/works_shafi/book.html**. It shapes the books 
 
 * **Book effect** (the master slider): 0 is a flat block, like a card; 65 is the look the site was designed with; 100 is a full book with a rounded spine. Presets: Block, Soft, Book, Full book.
 * **Opening:** *Turn of the open book* and *Perspective*. **Surface:** *Spine edge fillet*, *Rounded spine*, *Cover crease*, *Floor shadow*, *Corner rounding*. **Proportion and motion:** *Spine width*, *Cover width*, *Space between books*, *Lift on hover*, *Turning time*.
-* Each value has an arrow that returns it to the designed value. Undo and redo, *Revert*, and **Download changes** (only the `book` part of `content/site.json` changes).
+* Each value has an arrow that returns it to the designed value. Undo and redo, *Revert*, and **Save changes** (only the `book` part of `content/site.json` changes).
 
 ## 7. Add a project by hand
 
 1. Make a folder in `projects/`, lowercase with hyphens, for example `projects/seattle-library/`.
 2. Put the pages in it as `01.webp`, `02.webp` and on (see section 11 for exporting from Photoshop). A double page spread is easiest cut into its two pages; show them again as a joined gallery.
 3. Copy `projects/_template/project.json` into the folder and edit it. Delete any blocks you do not need.
-4. Add one line to the `works` list in `content/site.json`, where you want it in the work list: `{ "project": "seattle-library" },`. Add the folder name to `carousel` for a book on the shelf, and an item to `timeline.items` (`{ "id": "seattle-library", "work": "seattle-library" }`) for the timeline. The site manager does all of this for you.
+4. Add one line to the `works` list in `content/site.json`, where you want it in the work list: `{ "project": "seattle-library" },`. Add the folder name to `carousel` for a book on the shelf. It shows in the timeline's All projects by itself (at its `year`); for the timeline's front page add an item to `timeline.items` (`{ "id": "seattle-library", "work": "seattle-library" }`) or put it in a group's `works`. The site manager and the layout editor do all of this for you.
 5. Commit. The upkeep workflow makes the light copies a minute later.
 
 ## 8. Remove, hide or reorder
 
 * **Reorder:** the order of `works` is the work list order (and the previous / next links on project pages). The shelf, cards and timeline have their own order, set in the layout editor.
 * **Hide for now:** `"hidden": true` on the line in `works`. The folder stays; the work disappears from every front page and the work list.
-* **Remove for good:** remove it in the site manager (it also leaves the shelf, cards and timeline), then delete the folder on GitHub if you no longer want the files.
+* **Remove for good:** remove it in the site manager (it also leaves the shelf, cards, timeline and groups). *Commit on GitHub* deletes the folder too; with the zip, delete the folder on GitHub by hand.
 * A line that points to a missing folder is skipped quietly, so the site never breaks.
 
 ## 9. Change what is inside a project
@@ -143,7 +155,7 @@ The `shelf` part of `project.json` controls the book:
 
 | Field | Meaning |
 |---|---|
-| `art` | The drawn, animated cover, also used on the cards and the timeline. Drawings made for the projects: `lego`, `flyover`, `healing`, `homestead`, `interior`, `target2plan`, `kybele`, `fabrication`, `simulation`, `handloom`, `roofing`, `gallery`, `loft`, `sentience`, `residence`, `renovation`, `hotel`, `courtyard`, `office`, `restaurant`, `transport`; general ones: `graph`, `web`, `repo`, `tower`, `plan`, `award`. New drawings go in `assets/covers.js`. |
+| `art` | The drawn, animated cover, also used on the cards and the timeline. Drawings made for the projects: `lego`, `flyover`, `healing`, `homestead`, `interior`, `target2plan`, `kybele`, `fabrication`, `simulation`, `handloom`, `roofing`, `gallery`, `loft`, `sentience`, `residence`, `renovation`, `hotel`, `courtyard`, `office`, `restaurant`, `transport`; general ones: `graph`, `web`, `repo`, `tower`, `plan`, `award`, `book` (an open book, used for the Flipbook). New drawings go in `assets/covers.js`. |
 | `cover` | Image shown when the book opens if there is no `art`. Leave both empty for a typographic cover. |
 | `tone` | Spine colour from the theme: `light`, `mid`, `dark`, `accent`, or `auto`. |
 | `spine` | Shorter text for the spine, if the title is long. |
@@ -199,7 +211,7 @@ Each theme is one file in `themes/`. They define the same tokens (`--bg`, `--ink
 ## 13. Publish and preview
 
 * **Pages:** in the repository, Settings, Pages, Source "Deploy from a branch", branch `main`, folder `/ (root)`. The site appears at https://shafiarch.github.io/works_shafi/ a minute or two after each commit.
-* **Cache rule:** the pages load the scripts and styles with `?v=22`. When you change a `.js` or `.css` file, raise that number in all six pages (`index.html`, `project.html`, `manage.html`, `layout.html`, `covers.html`, `book.html`) so visitors get the new file. JSON content is never cached, so content edits need nothing extra.
+* **Cache rule:** the pages load the scripts and styles with `?v=23`. When you change a `.js` or `.css` file, raise that number in all six pages (`index.html`, `project.html`, `manage.html`, `layout.html`, `covers.html`, `book.html`) so visitors get the new file. JSON content is never cached, so content edits need nothing extra.
 * **Local preview:** the pages read JSON, which browsers block from a file opened directly. In the repository folder run `python -m http.server 8000` and open http://localhost:8000. Opened this way, the tools read the local files instead of GitHub.
 
 ## 14. Writing

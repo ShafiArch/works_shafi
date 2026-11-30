@@ -3,11 +3,14 @@
      shelf     the bookshelf carousel   assets/shelf.js
      contents  the contents cards       assets/contents.js
      timeline  the timeline             assets/timeline.js
-   and the Work list under it.
+   and the Work list under it. The timeline also has an All projects view
+   (?all=1) and group views (?group=<id>); it changes between them in place, and
+   the browser's back button returns.
 
    Preview mode, used by the site tools (index.html?front=<style>&preview=1 in a
-   frame): the tool sends { type: "works-front", site, front } to redraw with its
-   draft, { type: "works-front-select", index } to mark an item, and
+   frame): the tool sends { type: "works-front", site, front, view } to redraw with
+   its draft (view: "front", "all" or "group:<id>", timeline only),
+   { type: "works-front-select", index } to mark an item, and
    { type: "works-book", book } to change the book effect live. The page answers
    "works-front-ready" once drawn and "works-front-pick" when an item is clicked. */
 (function () {
@@ -15,12 +18,11 @@
   var S = window.Site, esc = S.esc;
   var q = new URLSearchParams(location.search);
   var PREVIEW = (q.get("preview") === "1" || q.get("bookpreview") === "1") && window.parent !== window;
-  var view = null, style = null, seq = 0;
+  var view = null, style = null, seq = 0, current = null;
   var roots = { shelf: "[data-shelf]", contents: "[data-contents]", timeline: "[data-timeline]" };
 
   S.getJSON("content/site.json").then(function (site) {
     S.renderChrome(site);
-    document.title = site.name + (site.tagline ? ", " + site.tagline : "");
     return draw(site);
   }).then(function () {
     if (PREVIEW) startPreview();
@@ -32,32 +34,65 @@
 
   function root(name) { return document.querySelector(roots[name]); }
 
-  function draw(site, forced) {
+  /* the timeline view the address asks for */
+  function addressView() {
+    var p = new URLSearchParams(location.search);
+    return p.get("all") ? { all: true } : p.get("group") ? { group: p.get("group") } : {};
+  }
+  function viewFrom(v) {
+    if (v === "all") return { all: true };
+    if (typeof v === "string" && v.indexOf("group:") === 0) return { group: v.slice(6) };
+    return v === "front" ? {} : addressView();
+  }
+
+  function draw(site, forced, v) {
     var mine = ++seq;
+    current = site;
     return S.loadSite(site).then(function (r) {
       if (mine !== seq) return;                       // a newer draft arrived meanwhile
       if (view) { view.destroy(); view = null; }
       style = S.FRONTS.indexOf(forced) > -1 ? forced : S.frontStyle(site);
       Object.keys(roots).forEach(function (k) { var el = root(k); if (el) el.hidden = k !== style; });
       document.body.setAttribute("data-front", style);
-      var pick = PREVIEW ? function (i) { window.parent.postMessage({ type: "works-front-pick", front: style, index: i }, location.origin); } : null;
-      if (style === "contents" && window.Contents) view = window.Contents.build(root("contents"), site, r.works, q.get("group"), { onPick: pick });
-      else if (style === "timeline" && window.Timeline) view = window.Timeline.build(root("timeline"), site, r.works, { onPick: pick });
+      document.title = site.name + (site.tagline ? ", " + site.tagline : "");
+      var pick = PREVIEW ? function (i, mode) { window.parent.postMessage({ type: "works-front-pick", front: style, index: i, view: mode || "front" }, location.origin); } : null;
+      if (style === "contents" && window.Contents) view = window.Contents.build(root("contents"), site, r.works, new URLSearchParams(location.search).get("group"), { onPick: pick });
+      else if (style === "timeline" && window.Timeline) view = window.Timeline.build(root("timeline"), site, r.works, { onPick: pick, view: v || addressView(), navigate: PREVIEW ? null : navigate });
       else view = window.Shelf.build(root("shelf"), site, r.books, { onPick: pick, still: PREVIEW });
       buildIndex(site.showIndex !== false ? r.works : []);
     });
   }
 
+  /* All projects, a group, back to the front page: change the address and redraw in place */
+  function navigate(href) {
+    history.pushState(null, "", href);
+    draw(current).then(arrive);
+  }
+  function arrive() {
+    window.scrollTo(0, 0);
+    var h = document.querySelector("[data-timeline] .tl-head h1");
+    if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); }
+  }
+  if (!PREVIEW) window.addEventListener("popstate", function () { if (current) draw(current); });
+
   /* ---------- preview for the site tools ---------- */
   function startPreview() {
     document.body.classList.add("is-front-preview");
-    var pending = null, timer = null;
+    var pending = null, timer = null, shown = null;
     window.addEventListener("message", function (e) {
       if (e.origin !== location.origin || !e.data) return;
       var d = e.data;
       if (d.type === "works-front" && d.site) {
         pending = d; clearTimeout(timer);
-        timer = setTimeout(function () { var p = pending; pending = null; draw(p.site, p.front).then(function () { if (p.select != null && view && view.select) view.select(p.select); }); }, 60);
+        timer = setTimeout(function () {
+          var p = pending; pending = null;
+          var v = p.view || "front", moved = shown !== null && shown !== v;
+          shown = v;
+          draw(p.site, p.front, viewFrom(v)).then(function () {
+            if (moved) window.scrollTo(0, 0);
+            if (p.select != null && view && view.select) view.select(p.select);
+          });
+        }, 60);
       }
       if (d.type === "works-front-select" && view && view.select) view.select(d.index);
       if (d.type === "works-book" && style === "shelf" && view && view.relayout) {

@@ -1,92 +1,172 @@
 /* Front page, "timeline" layout, after a project steps infographic: a row of
-   years each underlined in the accent colour, a grey bar broken into segments
-   (labelled with phases such as studies or practice), and the works hanging from
-   it on dashed accent lines: an accent circle holding the work's live line drawing,
-   a big number, a bold title and a few lines of grey text. Items sit at
-   staggered heights. Rows wrap to the screen: six or so items per row on a wide
-   screen, two on a phone. assets/front.js calls Timeline.build().
+   years each underlined in the accent colour, a thin grey bar (optionally broken
+   into labelled phases), and the works hanging from it on dashed accent lines: an
+   accent circle holding a small live line drawing, a big number, a bold title and
+   a few lines of grey text, at staggered heights. Rows wrap to the screen and stay
+   even (four and three, not six and one). assets/front.js calls Timeline.build().
+
+   Three views, all drawn here:
+     the front page      a short list you arrange (site.json "timeline" "items")
+     All projects        index.html?all=1, every work by year (the button top right)
+     a group             index.html?group=<item id>, the works behind one group item
 
    site.json "timeline": {
-     "title": "Timeline", "subtitle": "Works, 2017 to 2026",
-     "order": "oldest",                    // or "newest"
-     "perRow": "auto",                     // or 3 to 8: most items in one row
-     "otherLabel": "Other works",          // the heading for items without a year
+     "title": "Timeline", "subtitle": "Selected works",
+     "order": "listed",                   // as arranged; or "newest", "oldest" (by year)
+     "perRow": "auto",                    // or 2 to 10: most items in one row
+     "otherLabel": "",                    // the year heading for items without a year ("" shows none)
+     "allButton": "All projects",         // the button to the All projects view ("" hides it)
+     "all": { "title": "All projects", "subtitle": "...", "order": "newest",
+              "otherLabel": "Other works", "hide": ["awards"] },   // works left out of All projects
      "phases": [{ "label": "MS Design Technology, UW", "from": 2024, "to": 2026 }],
-     "items": [{ "id", "work": "<work id>", "year": 2021, "title": "", "lines": [], "art": "",
-                 "url": "", "size": "s|m|l", "drop": "auto|short|medium|long", "draft": true }]
+     "items": [{ "id", "year": "2024-25", "title", "lines": [], "art", "size": "s|m|l",
+                 "drop": "auto" | 0 to 600 (px on a wide screen) | "short|medium|long",
+                 and what it opens: "work": "<work id>" | "works": ["<work id>", ...] | "url": "https://..." }]
    }
-   An item with a work takes its title, year, drawing and link from it unless the
-   item says otherwise; an item without a work is a milestone (a url is optional).
-   "draft": true only marks a year still to be confirmed in the layout editor. */
+   An item with a work takes its title, year, drawing, lines and link from it unless
+   the item says otherwise. An item with several works is a group: it opens its own
+   timeline of those works. An item with only a url links there; with nothing it is
+   a milestone. Years are "2026", or a range with a hyphen, "2024-25" or "2014-2020". */
 (function () {
   "use strict";
   var S = window.Site, esc = S.esc;
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var SIZES = { s: 66, m: 86, l: 110 };
-  var DROPS = { short: 14, medium: 58, long: 106 };
-  var AUTO = [18, 82, 46, 106, 30, 66, 94, 54];      // the stagger, in px on a wide screen
+  var SIZES = { s: 58, m: 82, l: 108 };
+  var DROPS = { short: 16, medium: 64, long: 128 };
+  var AUTO = [18, 96, 46, 128, 30, 74, 110, 56];      // the stagger, in px on a wide screen
+  var AUTO_SIZE = ["m", "s", "l", "s", "m", "l", "s", "m"];   // circles in the All projects view
+  var MIN_COL = 150;                                   // narrowest column, px
 
   function external(w) { return w && w.kind === "link" && w.open === "tab" ? S.linkAttrs(w.href) : ""; }
+  function textLines(v) { return (Array.isArray(v) ? v : []).filter(function (l) { return l != null && String(l).trim(); }).map(String); }
 
-  /* timeline items -> what to draw, in time order */
-  function resolve(site, works) {
-    var conf = site.timeline || {}, byId = {}, list = [];
-    works.forEach(function (w) { byId[w.id] = w; });
-    (conf.items || []).forEach(function (it, k) {
-      if (!it || it.hidden) return;
-      var w = it.work ? byId[it.work] : null;
-      if (it.work && !w) return;                         // that work is hidden or gone
-      var year = parseInt(it.year || (w && w.year), 10);
-      var lines = (it.lines || []).filter(function (l) { return l && String(l).trim(); });
-      if (!lines.length && w) lines = [w.category, w.subtitle].filter(Boolean);
-      list.push({
-        k: k, id: it.id || it.work || S.slugify(it.title) || "item-" + k,
-        year: isNaN(year) ? null : year,
-        title: it.title || (w && w.title) || "",
-        art: it.art || (w && w.shelf && w.shelf.art) || "web",
-        lines: lines.slice(0, 3),
-        href: it.url || (w ? w.href : ""), ext: it.url ? S.linkAttrs(it.url) : external(w),
-        size: SIZES[it.size] ? it.size : "m", drop: it.drop || "auto"
-      });
-    });
-    var newest = conf.order === "newest";
-    list.sort(function (a, b) {
-      if (a.year == null || b.year == null) return (a.year == null) - (b.year == null) || a.k - b.k;
-      return (newest ? b.year - a.year : a.year - b.year) || a.k - b.k;
-    });
-    return list;
+  /* "2026", 2026, "2024-25", "2014-2020" -> { from, to, label }. Other text keeps
+     its words as the label and sorts by the first year in it, if any. */
+  function years(v) {
+    var s = String(v == null ? "" : v).trim();
+    if (!s) return null;
+    var m = s.replace(/\s*[-\u2013\u2014]\s*/, "-").match(/^(\d{4})(?:-(\d{2}|\d{4}))?$/);
+    if (!m) { var d = s.match(/\d{4}/); return { from: d ? +d[0] : null, to: d ? +d[0] : null, label: s }; }
+    var a = +m[1], b = a;
+    if (m[2]) {
+      b = m[2].length === 2 ? Math.floor(a / 100) * 100 + +m[2] : +m[2];
+      if (b < a && m[2].length === 2) b += 100;
+      if (b < a) b = a;
+    }
+    return { from: a, to: b, label: m[2] ? m[1] + "-" + m[2] : m[1] };
+  }
+  function dated(x) { return !!(x.y && x.y.from != null); }
+
+  function dropOf(d) {
+    if (d === undefined || d === null || d === "" || d === "auto") return "auto";
+    var n = parseFloat(d);
+    if (!isNaN(n)) return Math.max(0, Math.min(600, n));
+    return DROPS[d] != null ? DROPS[d] : "auto";
   }
 
-  function phaseOf(phases, year) {
-    if (year == null) return null;
+  /* the group item with this id (several works behind one circle) */
+  function groupOf(site, id) {
+    return ((site.timeline || {}).items || []).filter(function (it) { return it && it.id === id && Array.isArray(it.works) && it.works.length; })[0] || null;
+  }
+
+  function fromWork(w, k) {
+    return { k: k, id: w.id, y: years(w.year), title: w.title || w.id, art: (w.shelf && w.shelf.art) || "web",
+      lines: [w.category, w.subtitle].filter(Boolean).slice(0, 3), href: w.href, ext: external(w), nav: "", size: "auto", drop: "auto" };
+  }
+
+  function fromItem(it, k, byId) {
+    if (!it || it.hidden) return null;
+    var w = it.work ? byId[it.work] : null;
+    if (it.work && !w) return null;                                   // that work is hidden or gone
+    var group = !w && Array.isArray(it.works) ? it.works.map(function (id) { return byId[id]; }).filter(Boolean) : [];
+    if (!w && Array.isArray(it.works) && it.works.length && !group.length && !it.url) return null;   // every work in it is hidden
+    var one = group.length === 1 ? group[0] : null;
+    var y = years(it.year != null && it.year !== "" ? it.year : w ? w.year : one ? one.year : "");
+    var lines = textLines(it.lines);
+    if (!lines.length && (w || one)) lines = [(w || one).category, (w || one).subtitle].filter(Boolean);
+    if (!lines.length && group.length > 1) lines = [group.length + " works"];
+    var href = "", ext = "", nav = "";
+    if (it.url) { href = it.url; ext = S.linkAttrs(it.url); }
+    else if (w || one) { href = (w || one).href; ext = external(w || one); }
+    else if (group.length > 1) { href = "index.html?group=" + encodeURIComponent(it.id); nav = "group"; }
+    var title = it.title || ((w || one) && (w || one).title) || "";
+    var art = it.art || ((w || one) && (w || one).shelf && (w || one).shelf.art) || "web";
+    return { k: k, id: it.id || it.work || S.slugify(title) || "item-" + k, y: y, title: title, art: art,
+      lines: lines.slice(0, 3), href: href, ext: ext, nav: nav, size: SIZES[it.size] ? it.size : "m", drop: dropOf(it.drop) };
+  }
+
+  /* newest first goes by the last year of a range (2018-24 counts as 2024), oldest first by the first */
+  function sortBy(list, order) {
+    if (order !== "newest" && order !== "oldest") return list;          // "listed": as arranged
+    var newest = order === "newest";
+    return list.slice().sort(function (a, b) {
+      if (!dated(a) || !dated(b)) return (!dated(a)) - (!dated(b)) || a.k - b.k;
+      return newest ? (b.y.to - a.y.to) || (b.y.from - a.y.from) || a.k - b.k
+        : (a.y.from - b.y.from) || (a.y.to - b.y.to) || a.k - b.k;
+    });
+  }
+
+  /* what one view shows */
+  function resolve(site, works, view) {
+    view = view || {};
+    var conf = site.timeline || {}, all = conf.all || {}, byId = {};
+    works.forEach(function (w) { byId[w.id] = w; });
+    if (view.all || view.group) {
+      var g = view.group ? groupOf(site, view.group) : null, ids = [];
+      if (g) ids = g.works;
+      else if (view.all) {
+        var hide = Array.isArray(all.hide) ? all.hide : ["awards"];
+        ids = works.map(function (w) { return w.id; }).filter(function (id) { return hide.indexOf(id) < 0; });
+      }
+      var list = ids.map(function (id) { return byId[id]; }).filter(Boolean).map(fromWork);
+      return {
+        mode: view.group ? "group" : "all", found: !view.group || !!g,
+        title: view.group ? (g ? g.title || "" : "Not found") : all.title || "All projects",
+        subtitle: view.group ? (g ? textLines(g.lines).join(", ") : "") : all.subtitle != null ? all.subtitle : "Every work, newest first",
+        otherLabel: all.otherLabel != null ? all.otherLabel : "Other works",
+        phases: conf.phases || [], perRow: all.perRow,
+        list: sortBy(list, all.order || "newest")
+      };
+    }
+    var items = (conf.items || []).map(function (it, k) { return fromItem(it, k, byId); }).filter(Boolean);
+    return { mode: "front", found: true, title: conf.title || "Timeline", subtitle: conf.subtitle || "", otherLabel: conf.otherLabel || "",
+      phases: conf.phases || [], perRow: conf.perRow, list: sortBy(items, conf.order || "listed") };
+  }
+
+  function phaseOf(phases, y) {
+    if (!y || y.from == null) return null;
     for (var i = 0; i < phases.length; i++) {
       var p = phases[i], a = parseInt(p.from, 10), b = parseInt(p.to, 10);
       if (isNaN(a)) continue;
       if (isNaN(b)) b = a;
-      if (year >= Math.min(a, b) && year <= Math.max(a, b)) return p;
+      if (y.from >= Math.min(a, b) && y.from <= Math.max(a, b)) return p;
     }
     return null;
   }
 
-  function rowHTML(row, n, conf, k, start) {
-    var segs = [], bars = [], phases = conf.phases || [];
+  function rowHTML(row, n, R, fit, start) {
+    var segs = [], bars = [];
     row.forEach(function (it) {
-      var key = it.year == null ? "other" : it.year, last = segs[segs.length - 1];
+      var key = it.y ? "y:" + it.y.label : "other", last = segs[segs.length - 1];
       if (last && last.key === key) last.span++;
-      else segs.push({ key: key, year: it.year, label: it.year == null ? conf.otherLabel || "Other works" : String(it.year), span: 1 });
+      else segs.push({ key: key, y: it.y, label: it.y ? it.y.label : R.otherLabel, span: 1 });
     });
     segs.forEach(function (sg) {
-      var ph = phaseOf(phases, sg.year), last = bars[bars.length - 1];
+      var ph = phaseOf(R.phases, sg.y), last = bars[bars.length - 1];
       if (ph && last && last.ph === ph) last.span += sg.span;
       else bars.push({ ph: ph, label: ph ? ph.label || "" : "", span: sg.span });
     });
+    var labelled = bars.some(function (b) { return b.label; });
     return '<div class="tl-row" style="--n:' + n + '">' +
-      '<div class="tl-years">' + segs.map(function (sg) { return '<span class="tl-year" style="grid-column:span ' + sg.span + '">' + esc(sg.label) + "</span>"; }).join("") + "</div>" +
-      '<div class="tl-bars" aria-hidden="true">' + bars.map(function (b) { return '<span class="tl-bar' + (b.label ? " has-label" : "") + '" style="grid-column:span ' + b.span + '"><span>' + esc(b.label) + "</span></span>"; }).join("") + "</div>" +
+      '<div class="tl-years">' + segs.map(function (sg) { return '<span class="tl-year' + (sg.label ? "" : " is-blank") + '" style="grid-column:span ' + sg.span + '">' + esc(sg.label) + "</span>"; }).join("") + "</div>" +
+      '<div class="tl-bars' + (labelled ? " has-label" : "") + '" aria-hidden="true">' + bars.map(function (b) { return '<span class="tl-bar" style="grid-column:span ' + b.span + '"><span>' + esc(b.label) + "</span></span>"; }).join("") + "</div>" +
       '<div class="tl-items">' + row.map(function (it, j) {
-        var size = Math.round(SIZES[it.size] * k), drop = Math.round((it.drop === "auto" ? AUTO[(start + j) % AUTO.length] : DROPS[it.drop] || AUTO[0]) * k);
-        var tag = it.href ? "a" : "div";
-        return "<" + tag + ' class="tl-item' + (it.href ? "" : " is-milestone") + '" data-k="' + it.k + '"' + (it.href ? ' href="' + esc(it.href) + '"' + it.ext : "") +
+        var sz = it.size === "auto" ? AUTO_SIZE[(start + j) % AUTO_SIZE.length] : it.size;
+        var d = it.drop === "auto" ? AUTO[(start + j) % AUTO.length] : it.drop;
+        if (fit.narrow) d = Math.min(d, 150);                          // long lines stay short on phones
+        var size = Math.round(SIZES[sz] * fit.k), drop = Math.round(d * fit.k), tag = it.href ? "a" : "div";
+        return "<" + tag + ' class="tl-item' + (it.href ? "" : " is-milestone") + (it.nav ? " is-group" : "") + '" data-k="' + it.k + '"' +
+          (it.href ? ' href="' + esc(it.href) + '"' + it.ext : "") + (it.nav ? ' data-view="group"' : "") +
           ' style="--size:' + size + "px;--drop:" + drop + 'px">' +
           '<span class="tl-stem" aria-hidden="true"></span>' +
           '<span class="tl-dot"><canvas class="tl-canvas" data-art="' + esc(it.art) + '" aria-hidden="true"></canvas></span>' +
@@ -97,14 +177,24 @@
       }).join("") + "</div></div>";
   }
 
+  /* opts: view ({ all: true } or { group: id }), onPick(k, mode) for the site tools,
+     navigate(href) to change view in place (front.js), scroll */
   function build(root, site, works, opts) {
     opts = opts || {};
     document.body.classList.add("front-timeline");
-    var conf = site.timeline || {}, list = resolve(site, works), canvases = [], cols = 0, io = null, sel = null;
-    root.innerHTML = '<div class="tl-wrap"><header class="tl-head"><h1>' + esc(conf.title || "Timeline") + "</h1>" +
-      (conf.subtitle ? "<p>" + esc(conf.subtitle) + "</p>" : "") + '</header><div class="tl-rows"></div></div>';
+    var conf = site.timeline || {}, R = resolve(site, works, opts.view), list = R.list, canvases = [], cols = 0, io = null, sel = null;
+    var button = conf.allButton != null ? conf.allButton : "All projects", count = resolve(site, works, { all: true }).list.length;
+    var allLink = button && count ? '<a class="tl-all" href="index.html?all=1" data-view="all">' + esc(button) + ' <span class="tl-all-n">' + count + '</span><span class="tl-all-arrow" aria-hidden="true">&#8594;</span></a>' : "";
+    root.innerHTML = '<div class="tl-wrap tl-is-' + R.mode + '"><header class="tl-head"><div class="tl-head-text">' +
+      (R.mode !== "front" ? '<a class="tl-back" href="index.html" data-view="front"><span aria-hidden="true">&#8592;</span> ' + esc(conf.title || "Timeline") + "</a>" : "") +
+      "<h1>" + esc(R.title) + "</h1>" + (R.subtitle ? "<p>" + esc(R.subtitle) + "</p>" : "") + "</div>" +
+      (R.mode !== "all" ? allLink : "") + '</header><div class="tl-rows"></div></div>';
+    if (R.mode !== "front") document.title = R.title + " · " + site.name;
     var rows = root.querySelector(".tl-rows");
-    if (!list.length) { rows.innerHTML = '<p class="load-error">Nothing on the timeline yet. Add works in the layout editor, Timeline.</p>'; }
+    if (!list.length) {
+      rows.innerHTML = '<p class="load-error">' + (!R.found ? 'This group is not on the timeline any more. <a href="index.html" data-view="front">Back to the timeline</a>.'
+        : R.mode === "front" ? "Nothing on the timeline yet. Add items in the layout editor, Timeline." : "No works here yet.") + "</p>";
+    }
 
     function unmount() {
       if (io) io.disconnect();
@@ -114,19 +204,20 @@
     function draw(force) {
       if (!list.length) return;
       var W = rows.clientWidth || root.clientWidth || 1200, narrow = W < 560;
-      var n = Math.max(2, Math.floor(W / (narrow ? 150 : 196))), max = parseInt(conf.perRow, 10);
-      if (max >= 3 && max <= 8) n = Math.min(n, max);
+      var n = Math.max(2, Math.floor(W / MIN_COL)), max = parseInt(R.perRow, 10);
+      if (max >= 2 && max <= 10) n = Math.min(n, max);
       n = Math.min(n, list.length);
+      n = Math.ceil(list.length / Math.ceil(list.length / n));         // even rows
       if (n === cols && !force) return;
       cols = n; unmount();
-      var k = narrow ? 0.72 : W < 900 ? 0.86 : 1, html = "";
-      for (var i = 0; i < list.length; i += n) html += rowHTML(list.slice(i, i + n), n, conf, k, i);
+      var fit = { k: narrow ? 0.72 : W < 900 ? 0.86 : 1, narrow: narrow }, html = "";
+      for (var i = 0; i < list.length; i += n) html += rowHTML(list.slice(i, i + n), n, R, fit, i);
       rows.innerHTML = html;
       if (sel != null) mark(sel);
       if (!window.Covers) return;
       canvases = [].slice.call(rows.querySelectorAll(".tl-canvas"));
       canvases.forEach(function (c, i) {
-        var it = list[i], cs = S.coverStyle(site, it.id, "timeline");
+        var cs = S.coverStyle(site, list[i].id, "timeline");
         S.applyCoverBox(c, cs);
         window.Covers.mount(c, window.Covers.has(c.dataset.art) ? c.dataset.art : "web", i, cs);
       });
@@ -145,22 +236,31 @@
     draw(true);
     if (opts.onPick) rows.addEventListener("click", function (e) {
       var el = e.target.closest(".tl-item"); if (!el) return;
-      e.preventDefault(); opts.onPick(+el.dataset.k);
+      e.preventDefault(); opts.onPick(+el.dataset.k, R.mode);
     });
+    // All projects, a group and back: the page changes view in place
+    function onNav(e) {
+      var a = e.target.closest("a[data-view]");
+      if (!a || !opts.navigate || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault(); opts.navigate(a.getAttribute("href"));
+    }
+    root.addEventListener("click", onNav);
     var rz;
     function onResize() { clearTimeout(rz); rz = setTimeout(function () { draw(false); if (window.Covers) window.Covers.refresh(); }, 90); }
     function onTheme() { if (window.Covers) window.Covers.refresh(); }
     window.addEventListener("resize", onResize);
     window.addEventListener("site-theme", onTheme);
     return {
+      mode: R.mode,
       select: function (k) { sel = k; mark(k); var el = rows.querySelector('.tl-item[data-k="' + k + '"]'); if (el && opts.scroll !== false) el.scrollIntoView({ block: "nearest", behavior: "smooth" }); },
       destroy: function () {
         window.removeEventListener("resize", onResize);
         window.removeEventListener("site-theme", onTheme);
+        root.removeEventListener("click", onNav);
         unmount(); document.body.classList.remove("front-timeline"); root.innerHTML = "";
       }
     };
   }
 
-  window.Timeline = { build: build, resolve: resolve, SIZES: SIZES };
+  window.Timeline = { build: build, resolve: resolve, years: years, groupOf: groupOf, SIZES: SIZES, DROPS: DROPS };
 })();
