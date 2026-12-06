@@ -152,10 +152,21 @@ if (site) {
   const all = tl.all || {};
   if (all.hide !== undefined && !Array.isArray(all.hide)) errors.push("`timeline.all.hide` should be a list of work ids.");
   (Array.isArray(all.hide) ? all.hide : []).forEach((id) => { if (!ids.has(id)) notes.push(`All projects hides \`${id}\`, which is not in the works list (harmless).`); });
-  if (all.items !== undefined) {
-    if (!all.items || typeof all.items !== "object" || Array.isArray(all.items)) errors.push("`timeline.all.items` should give work ids their settings, such as { \"kybele\": { \"size\": \"s\" } }.");
-    else Object.entries(all.items).forEach(([id, o]) => {
-      const where = `All projects, \`${id}\``;
+  /* a page of works with their own settings: All projects, and the page of each group */
+  const pages = [[all, "All projects", "timeline.all"]];
+  (tl.items || []).forEach((it) => {
+    if (!it || it.page === undefined) return;
+    const name = `The page of the group \`${it.id || it.title || "?"}\``;
+    if (!it.page || typeof it.page !== "object" || Array.isArray(it.page)) { errors.push(`${name}: \`page\` should be an object.`); return; }
+    if (!Array.isArray(it.works)) notes.push(`${name} has settings, but the item is not a group (harmless).`);
+    if (it.page.order !== undefined && !["newest", "oldest"].includes(it.page.order)) warnings.push(`${name} has the order \`${it.page.order}\`; use newest or oldest.`);
+    pages.push([it.page, name, "Its page"]);
+  });
+  for (const [pg, pageName, key] of pages) {
+  if (pg.items !== undefined) {
+    if (!pg.items || typeof pg.items !== "object" || Array.isArray(pg.items)) errors.push(`\`${key}.items\` should give work ids their settings, such as { "kybele": { "size": "s" } }.`);
+    else Object.entries(pg.items).forEach(([id, o]) => {
+      const where = `${pageName}, \`${id}\``;
       if (!ids.has(id)) notes.push(`${where} has settings but is not in the works list (harmless).`);
       if (!o || typeof o !== "object" || Array.isArray(o)) { errors.push(`${where}: its settings should be an object.`); return; }
       if (o.size && !["xs", "s", "m", "l", "xl"].includes(o.size)) warnings.push(`${where} has the size \`${o.size}\`; use xs, s, m, l or xl.`);
@@ -166,7 +177,8 @@ if (site) {
       if (o.url) { if (!isURL(o.url) && !/\.html/.test(o.url)) errors.push(`${where} has a web address that does not start with https://.`); else if (isURL(o.url)) links.push([o.url, where]); }
     });
   }
-  if (all.sequence !== undefined && !(Array.isArray(all.sequence) && all.sequence.every((x) => typeof x === "string"))) warnings.push("`timeline.all.sequence` should be a list of work ids (the order within a year).");
+  if (pg.sequence !== undefined && !(Array.isArray(pg.sequence) && pg.sequence.every((x) => typeof x === "string"))) warnings.push(`\`${key}.sequence\` should be a list of work ids (the order within a year).`);
+  }
   (tl.phases || []).forEach((ph, i) => {
     if (!/^\d{4}$/.test(String(ph.from))) errors.push(`Timeline phase ${i + 1} (\`${ph.label || ""}\`) needs a four digit \`from\` year.`);
   });

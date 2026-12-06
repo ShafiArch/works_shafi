@@ -32,11 +32,14 @@
      "phases": [{ "label": "MS Design Technology, UW", "from": 2024, "to": 2026 }],
      "items": [{ "id", "year": "2024-25", "title", "lines": [], "art", "logo", "size": "xs|s|m|l|xl",
                  "drop": "auto" | 0 to 600 (px on a wide screen) | "short|medium|long",
-                 and what it opens: "work": "<work id>" | "works": ["<work id>", ...] | "url": "https://..." }]
+                 and what it opens: "work": "<work id>" | "works": ["<work id>", ...] | "url": "https://...",
+                 "page": { "subtitle", "order": "newest|oldest", "otherLabel",     // a group only, all optional:
+                           "items": { "<work id>": { ... } }, "sequence": [...] } }]   // its own page, as "all" above
    }
    An item with a work takes its title, year, drawing, lines and link from it unless
    the item says otherwise. An item with several works is a group: it opens its own
-   timeline of those works. An item with only a url links there; with nothing it is
+   timeline of those works, arranged in its "page" like All projects (without one,
+   by year, with automatic circles and lines). An item with only a url links there; with nothing it is
    a milestone. Years are "2026", or a range with a hyphen, "2024-25" or "2014-2020".
 
    Logos: a circle shows logos/<item id>.svg (or the logo of its work, or the file
@@ -100,7 +103,10 @@
     return ((site.timeline || {}).items || []).filter(function (it) { return it && it.id === id && Array.isArray(it.works) && it.works.length; })[0] || null;
   }
 
-  /* a work as its own item (All projects, a group); ov: its All projects settings, if any */
+  /* a group's own page settings: the line under its title, order, and each work's circle, line and texts */
+  function pageOf(g) { return g && g.page && typeof g.page === "object" && !Array.isArray(g.page) ? g.page : {}; }
+
+  /* a work as its own item (All projects, a group); ov: its settings on that page, if any */
   function fromWork(w, k, ov) {
     ov = ov && typeof ov === "object" && !Array.isArray(ov) ? ov : {};
     var lines = textLines(ov.lines);
@@ -161,16 +167,17 @@
         var hide = Array.isArray(all.hide) ? all.hide : ["awards"];
         ids = works.map(function (w) { return w.id; }).filter(function (id) { return hide.indexOf(id) < 0; });
       }
-      var own = view.all && all.items && typeof all.items === "object" ? all.items : {};
+      var pg = pageOf(g), from = g ? pg : view.all ? all : {};
+      var own = from.items && typeof from.items === "object" && !Array.isArray(from.items) ? from.items : {};
       var list = ids.map(function (id) { return byId[id]; }).filter(Boolean).map(function (w, k) { return fromWork(w, k, own[w.id]); });
       return {
         mode: view.group ? "group" : "all", found: !view.group || !!g,
         title: view.group ? (g ? g.title || "" : "Not found") : all.title || "All projects",
-        subtitle: view.group ? (g ? textLines(g.lines).join(", ") : "") : all.subtitle != null ? all.subtitle : "Every work, newest first",
-        otherLabel: all.otherLabel != null ? all.otherLabel : "Other works",
+        subtitle: view.group ? (g ? pg.subtitle || textLines(g.lines).join(", ") : "") : all.subtitle != null ? all.subtitle : "Every work, newest first",
+        otherLabel: pg.otherLabel != null ? pg.otherLabel : all.otherLabel != null ? all.otherLabel : "Other works",
         phases: conf.phases || [], perRow: all.perRow, circle: conf.circle || {},
         spacing: spacingOf(conf.spacing), line: opacityOf(conf.line),
-        list: sortBy(list, all.order || "newest", view.all ? all.sequence : null)
+        list: sortBy(list, pg.order || all.order || "newest", g ? pg.sequence : view.all ? all.sequence : null)
       };
     }
     var items = (conf.items || []).map(function (it, k) { return fromItem(it, k, byId); }).filter(Boolean);
@@ -305,7 +312,7 @@
         canvases.forEach(function (c) { io.observe(c); });
       } else canvases.forEach(function (c) { window.Covers.activate(c); });
     }
-    /* the item picked in a tool: a number is a front page item (its place in "items"), text a work id (All projects) */
+    /* the item picked in a tool: a number is a front page item (its place in "items"), text a work id (All projects, a group) */
     function isSel(el, k) { return typeof k === "string" ? el.getAttribute("data-id") === k : +el.dataset.k === k; }
     function mark(k) {
       [].forEach.call(rows.querySelectorAll(".tl-item"), function (el) { el.classList.toggle("is-selected", isSel(el, k)); });
@@ -346,6 +353,6 @@
     };
   }
 
-  window.Timeline = { build: build, resolve: resolve, years: years, groupOf: groupOf, logoOf: logoOf, lineOpacity: opacityOf, sortBy: sortBy,
+  window.Timeline = { build: build, resolve: resolve, years: years, groupOf: groupOf, pageOf: pageOf, logoOf: logoOf, lineOpacity: opacityOf, sortBy: sortBy,
     SIZES: SIZES, DROPS: DROPS, SPACING: SPACING, AUTO: AUTO, AUTO_SIZE: AUTO_SIZE };
 })();

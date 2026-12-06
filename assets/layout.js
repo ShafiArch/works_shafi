@@ -48,8 +48,8 @@
     slugs: [], titles: {}, live: {}, draft: {}, images: {},
     hist: {}, future: {},                         // undo stacks by document: "site" or a project slug
     mode: "home", front: "shelf", slug: null,
-    sel: { shelf: 0, contents: 0, timeline: null, all: null, project: "header" },   // all: a work id in All projects
-    device: "desktop", ready: false, frame: "", tlView: "front", logos: {}, accentTheme: null
+    sel: { shelf: 0, contents: 0, timeline: null, all: null, grp: {}, project: "header" },   // all: a work id in All projects; grp: one per group page
+    device: "desktop", ready: false, frame: "", tlView: "front", grp: null,   // tlView: "front", "all" or "group:<item id>"; grp: the group page in the panel logos: {}, accentTheme: null
   };
 
   function $(s, r) { return (r || document).querySelector(s); }
@@ -115,7 +115,7 @@
   }
   function started(saved, note) {
     st.device = saved && saved.device || "desktop";
-    st.tlView = saved && saved.tlView === "all" ? "all" : "front";
+    st.tlView = saved && (saved.tlView === "all" || /^group:/.test(saved.tlView || "")) ? saved.tlView : "front";
     if (saved && saved.front) st.front = saved.front;
     buildTop();
     var q = new URLSearchParams(location.search), f = q.get("front"), p = q.get("p");
@@ -297,8 +297,13 @@
     }, 90);
   }
   function selIndex() { var v = st.sel[st.front]; return v == null ? -1 : v; }
-  /* what the preview marks: a front page item's place, or in All projects a work id */
-  function selKey() { return st.front === "timeline" && st.tlView === "all" ? st.sel.all || "" : selIndex(); }
+  /* what the preview marks: a front page item's place, or in All projects and on a group page a work id */
+  function selKey() {
+    if (st.front !== "timeline" || st.tlView === "front") return selIndex();
+    return st.tlView === "all" ? st.sel.all || "" : st.sel.grp[viewGroup()] || "";
+  }
+  /* the group whose page the preview shows, "" when it shows another view */
+  function viewGroup() { return st.tlView.indexOf("group:") === 0 ? st.tlView.slice(6) : ""; }
   /* show a theme in the preview (it is also remembered for the site in this browser) */
   function previewTheme(t) {
     var w = $("[data-preview]").contentWindow;
@@ -315,9 +320,10 @@
     if (d.type === "works-layout-ready" && st.mode === "project") { st.ready = true; sendPreview(); }
     if (d.type === "works-front-pick" && st.mode === "front" && d.front === st.front && (!d.view || d.view === "front")) {
       st.sel[st.front] = d.index; typing = null; drawSide(); sendSelect();
-      var insp = $(".l-inspector:not(.l-ta)"); if (insp) reveal(insp, true); else scrollToSel();
+      var insp = $(".l-inspector:not(.l-ta):not(.l-tg)"); if (insp) reveal(insp, true); else scrollToSel();
     }
-    if (d.type === "works-front-pick" && st.mode === "front" && st.front === "timeline" && d.view === "all" && d.id) pickAll(d.id, true);
+    if (d.type === "works-front-pick" && st.mode === "front" && st.front === "timeline" && d.view === "all" && d.id) pickOn(scopeAll(), d.id, true);
+    if (d.type === "works-front-pick" && st.mode === "front" && st.front === "timeline" && d.view === "group" && d.id && viewGroup()) pickOn(scopeGroup(viewGroup()), d.id, true);
     if (d.type === "works-layout-pick" && st.mode === "project") selectBlock(d.index === "header" || d.index === "intro" ? "header" : +d.index, false);
   });
   function fitFrame() {
@@ -496,12 +502,18 @@
   }
   function timelinePanel() {
     var conf = tlConf(), order = tlOrder(conf), rows = timelineSorted(conf), k = st.sel.timeline, it = conf.items[k];
+    var groups = groupItems();
+    // a group page that is gone (deleted, or down to one work) falls back to the front page
+    if (viewGroup() && !groups.some(function (g) { return g.id === viewGroup(); })) st.tlView = "front";
+    if (viewGroup()) st.grp = viewGroup();
+    if (!groups.some(function (g) { return g.id === st.grp; })) st.grp = groups.length ? groups[0].id : null;
     var single = {}; conf.items.forEach(function (x) { if (x.work) single[x.work] = 1; });
     var off = works().filter(function (e) { return !single[S.entryId(e)] && !e.hidden; });
     var all = conf.all || {}, hide = Array.isArray(all.hide) ? all.hide : ["awards"], lastYear = null;
     var drafts = conf.items.filter(function (x) { return x.draft; }).length + conf.phases.filter(function (x) { return x.draft; }).length;
     return frontHead("timeline") +
-      '<div class="l-sec"><div class="l-sec-head"><h3 class="l-h3">Preview</h3>' + seg("tl-view", [["front", "Front page"], ["all", "All projects"]], st.tlView) + "</div></div>" +
+      '<div class="l-sec"><div class="l-sec-head"><h3 class="l-h3">Preview</h3>' + seg("tl-view", [["front", "Front page"], ["all", "All projects"]].concat(groups.map(function (g) { return ["group:" + g.id, g.title || g.id]; })), st.tlView) + "</div>" +
+      (groups.length ? '<p class="m-hint">The pages of the groups are here too. Choose one to see it, then click a project in it to change it (Group pages, below).</p>' : "") + "</div>" +
       (drafts ? '<div class="l-sec"><p class="l-note">' + drafts + (drafts === 1 ? " item is" : " items are") + ' marked <span class="l-flag">to confirm</span> from an earlier version; check them and untick the mark.</p></div>' : "") +
       '<div class="l-sec"><h3 class="l-h3">Page</h3>' +
       '<div class="m-grid2">' + fld("Title", '<input data-tl="title" value="' + attr(conf.title) + '" placeholder="Timeline">') + fld("Line under the title", '<input data-tl="subtitle" value="' + attr(conf.subtitle) + '" placeholder="Selected works">') + "</div>" +
@@ -524,12 +536,13 @@
       '<button type="button" class="m-btn m-small" data-tl-new="group">Add a group</button><button type="button" class="m-btn m-small" data-tl-new="url">Add a link</button><button type="button" class="m-btn m-small" data-tl-new="none">Add a milestone</button></div>' +
       '<p class="m-hint">' + (order === "listed" ? "Drag or use the arrows to change the order." : "Items follow their years; the arrows change the order within a year.") + " Click an item in the preview to select it.</p></div>" +
       (it ? timelineInspector(it, k) : '<div class="l-sec"><p class="m-muted">Select an item in the list or click it in the preview.</p></div>') +
+      groupSection(groups) +
       '<div class="l-sec"><div class="l-sec-head"><h2>All projects</h2><span class="m-muted">index.html?all=1</span></div>' +
       '<p class="m-hint">Every work by year, opened by the button. Works without a year sit at the end.</p>' +
       '<div class="m-grid2">' + fld("Title", '<input data-tla="title" value="' + attr(all.title) + '" placeholder="All projects">') + fld("Line under the title", '<input data-tla="subtitle" value="' + attr(all.subtitle) + '" placeholder="Every work, newest first">') + "</div>" +
       fld("Order", seg("tla-order", [["newest", "Newest first"], ["oldest", "Oldest first"]], all.order === "oldest" ? "oldest" : "newest")) +
       fld("Year heading for works without a year", '<input data-tla="otherLabel" value="' + attr(all.otherLabel) + '" placeholder="Other works">') + "</div>" +
-      allSection() +
+      pageProject(scopeAll()) +
       '<div class="l-sec"><div class="m-field"><span class="m-label">Left out of All projects</span><div class="m-chips">' + works().filter(function (e) { return !e.hidden; }).map(function (e) {
         var id = S.entryId(e), out = hide.indexOf(id) > -1;
         return '<label class="m-chip' + (out ? " is-on" : "") + '"><input type="checkbox" data-tla-hide value="' + attr(id) + '"' + (out ? " checked" : "") + "><span>" + esc(workInfo(e).title) + "</span></label>";
@@ -601,7 +614,8 @@
       (opens === "group" ? '<div class="m-field"><span class="m-label">Works in the group</span><div class="m-chips">' + works().map(function (e) {
         var id = S.entryId(e), on = groupWorks.indexOf(id) > -1;
         return '<label class="m-chip' + (on ? " is-on" : "") + '"><input type="checkbox" data-tl-gw value="' + attr(id) + '"' + (on ? " checked" : "") + "><span>" + esc(workInfo(e).title) + "</span></label>";
-      }).join("") + "</div></div>" : "") +
+      }).join("") + "</div>" + (it.id && groupWorks.length > 1 ? '<div class="l-logo-row"><button type="button" class="m-btn m-small" data-tl-page="' + attr(it.id) + '">Arrange its page</button></div>' +
+        '<span class="m-hint">Its own page shows these works by year. Arrange its page to give each one its circle, line and texts there.</span>' : '<span class="m-hint">With two or more works it opens a page of its own.</span>') + "</div>" : "") +
       (opens === "url" || opens === "work" ? fld(opens === "url" ? "Web address" : "Web address instead", '<input data-ti="url" value="' + attr(it.url) + '" placeholder="' + (opens === "work" ? "Empty opens the work itself" : "https://") + '">') : "") +
       fld("Title", '<input data-ti="title" value="' + attr(it.title) + '" placeholder="' + attr(w ? w.title : "") + '">', opens === "work" ? "Empty uses the work's title." : "") +
       fld("Year", '<input data-ti="year" value="' + attr(y) + '" placeholder="' + attr(yw || "2024-25") + '">', yHint) +
@@ -617,13 +631,17 @@
       '<p class="m-hint">The drawing\'s size and speed in the circles: <a href="covers.html?front=timeline">Cover animation</a>.</p></div>';
   }
 
-  /* ---------- All projects: a project's own settings there (timeline.all.items[work id]) ---------- */
+  /* ---------- All projects and the group pages: a project's own settings on one of them
+     (timeline.all.items[work id]; for a group, its item's page.items[work id]) ---------- */
   var DASHES = new RegExp("\\s*[" + String.fromCharCode(8211, 8212) + "]\\s*", "g");   // long dashes in a year become hyphens
   function allOf(conf) { return conf.all && typeof conf.all === "object" ? conf.all : {}; }
   function ownOf(a, id) {
     var m = a.items, o = m && typeof m === "object" && !Array.isArray(m) ? m[id] : null;
     return o && typeof o === "object" && !Array.isArray(o) ? o : {};
   }
+  /* the groups with a page of their own: front page items with an id and two or more works */
+  function groupItems() { return tlConf().items.filter(function (it) { return it && it.id && Array.isArray(it.works) && it.works.length > 1; }); }
+  function groupItem(s, gid) { return ((s.timeline || {}).items || []).filter(function (it) { return it && it.id === gid && Array.isArray(it.works); })[0] || null; }
   /* All projects as the page shows it: every work not hidden or left out, with its own year, in the page's order */
   function allRows() {
     var a = allOf(tlConf()), hide = Array.isArray(a.hide) ? a.hide : ["awards"];
@@ -633,16 +651,57 @@
     });
     return window.Timeline.sortBy(rows, a.order || "newest", a.sequence);
   }
+  /* a group's page as it shows: its works that are not hidden, in the page's order */
+  function groupRows(gid) {
+    var g = groupItem(D(), gid), pg = window.Timeline.pageOf(g), a = allOf(tlConf());
+    var rows = (g ? g.works : []).map(infoById).filter(function (w) { return w && !w.hidden; }).map(function (w, k) {
+      var o = ownOf(pg, w.id);
+      return { k: k, id: w.id, w: w, o: o, y: window.Timeline.years(o.year != null && o.year !== "" ? o.year : w.year) };
+    });
+    return window.Timeline.sortBy(rows, pg.order || a.order || "newest", pg.sequence);
+  }
+  /* one page of projects for the panel. pre: the prefix of its fields; conf(s): where its settings are
+     written (made when missing); tidy(s): drops what is left empty */
+  function scopeAll() {
+    return { kind: "all", pre: "ta", view: "all", name: "All projects", rows: allRows,
+      get: function () { return st.sel.all; }, set: function (id) { st.sel.all = id || null; },
+      conf: function (s) { s.timeline.all = s.timeline.all || {}; return s.timeline.all; }, tidy: function () {},
+      only: "For All projects only: the work itself, its page and the front page keep their own.",
+      pick: "Or click it in the preview, with Preview (at the top) on All projects. Each project can have its own circle, line, logo and texts there." };
+  }
+  function scopeGroup(gid) {
+    var g = groupItem(D(), gid), name = g ? g.title || gid : gid;
+    return { kind: "group", pre: "tg", view: "group:" + gid, gid: gid, name: name, rows: function () { return groupRows(gid); },
+      get: function () { return st.sel.grp[gid]; }, set: function (id) { if (id) st.sel.grp[gid] = id; else delete st.sel.grp[gid]; },
+      conf: function (s) { var it = groupItem(s, gid) || {}; it.page = it.page && typeof it.page === "object" && !Array.isArray(it.page) ? it.page : {}; return it.page; },
+      tidy: function (s) { var it = groupItem(s, gid); if (it && it.page && !Object.keys(it.page).length) delete it.page; },
+      only: "For this page only: the work itself, All projects and the front page keep their own.",
+      pick: "Or click it in the preview, with Preview (at the top) on " + esc(name) + ". Each project can have its own circle, line, logo and texts on this page." };
+  }
   function yearOf(r) { return r && r.y ? r.y.label : ""; }
-  function allSection() {
-    var rows = allRows(), i = -1, T = window.Timeline;
-    rows.forEach(function (x, j) { if (x.id === st.sel.all) i = j; });
+  /* the pages of the groups: one at a time, its line, order and heading, then its projects */
+  function groupSection(groups) {
+    if (!groups.length || !st.grp) return "";
+    var g = groupItem(D(), st.grp), pg = window.Timeline.pageOf(g), a = allOf(tlConf());
+    var order = (pg.order || a.order) === "oldest" ? "oldest" : "newest";
+    return '<div class="l-sec l-gp"><div class="l-sec-head"><h2>Group pages</h2><span class="m-muted">index.html?group=' + esc(st.grp) + "</span></div>" +
+      '<p class="m-hint">The page a group opens: its works by year. Works without a year sit at the end.</p>' +
+      fld("Group", seg("tg-group", groups.map(function (x) { return [x.id, x.title || x.id]; }), st.grp), "Choosing one shows its page in the preview.") +
+      fld("Line under the title", '<input data-tgp="subtitle" value="' + attr(pg.subtitle) + '" placeholder="' + attr((g.lines || []).join(", ")) + '">', "Empty uses the lines of the group on the front page.") +
+      fld("Order", seg("tgp-order", [["newest", "Newest first"], ["oldest", "Oldest first"]], order)) +
+      fld("Year heading for works without a year", '<input data-tgp="otherLabel" value="' + attr(pg.otherLabel) + '" placeholder="' + attr(a.otherLabel != null ? a.otherLabel : "Other works") + '">', "Empty uses the heading of All projects.") +
+      '<p class="m-hint">Its title, year and the works in it belong to the group on the front page: <button type="button" class="m-btn m-small" data-tg-item>Select the group</button></p></div>' +
+      pageProject(scopeGroup(st.grp));
+  }
+  function pageProject(sc) {
+    var rows = sc.rows(), i = -1, T = window.Timeline, pre = sc.pre;
+    rows.forEach(function (x, j) { if (x.id === sc.get()) i = j; });
     var r = rows[i], name = function (x) { return x.o.title || x.w.title; };
-    var html = '<div class="l-sec l-inspector l-ta"><div class="l-sec-head"><h2>' + (r ? S.pad(i) + " " + esc(name(r)) : "A project in All projects") + "</h2>" +
-      (r ? '<span class="m-row-btns">' + (Object.keys(r.o).length ? '<button type="button" class="m-btn m-small" data-ta-reset>Back to automatic</button>' : "") +
-        '<button type="button" class="m-btn m-small" data-ta-out>Leave out</button></span>' : "") + "</div>" +
-      fld("Project", sel("ta-pick", [["", "Choose a project..."]].concat(rows.map(function (x, j) { return [x.id, S.pad(j) + "  " + name(x) + (x.y ? ", " + x.y.label : "")]; })), r ? r.id : "", "data-ta-pick"),
-        r ? "For All projects only: the work itself, its page and the front page keep their own." : "Or click it in the preview, with Preview (at the top) on All projects. Each project can have its own circle, line, logo and texts there.");
+    var html = '<div class="l-sec l-inspector l-' + pre + '"><div class="l-sec-head"><h2>' + (r ? S.pad(i) + " " + esc(name(r)) : "A project in " + esc(sc.name)) + "</h2>" +
+      (r ? '<span class="m-row-btns">' + (Object.keys(r.o).length ? '<button type="button" class="m-btn m-small" data-' + pre + '-reset>Back to automatic</button>' : "") +
+        '<button type="button" class="m-btn m-small" data-' + pre + '-out>' + (sc.kind === "group" ? "Take out of the group" : "Leave out") + "</button></span>" : "") + "</div>" +
+      fld("Project", sel(pre + "-pick", [["", "Choose a project..."]].concat(rows.map(function (x, j) { return [x.id, S.pad(j) + "  " + name(x) + (x.y ? ", " + x.y.label : "")]; })), r ? r.id : "", "data-" + pre + "-pick"),
+        r ? sc.only : sc.pick);
     if (!r) return html + "</div>";
     var o = r.o, w = r.w, y = o.year != null ? String(o.year) : "", yw = w.year ? String(w.year) : "", yl = yearOf(r);
     var yHint = y && !YEAR_OK.test(y) ? '<span class="l-warn">Use four digits, such as 2021, or a range with a hyphen, such as 2024-25.</span>'
@@ -653,30 +712,36 @@
     SIZE_NAMES.forEach(function (s) { if (s[0] === autoSize) sizeName = s[1].toLowerCase(); });
     var canL = i > 0 && yearOf(rows[i - 1]) === yl, canR = i < rows.length - 1 && yearOf(rows[i + 1]) === yl;
     return html +
-      fld("Title", '<input data-ta="title" value="' + attr(o.title) + '" placeholder="' + attr(w.title) + '">', "Empty uses the work's title.") +
-      fld("Year", '<input data-ta="year" value="' + attr(y) + '" placeholder="' + attr(yw || "2024-25") + '">', yHint) +
-      fld("Lines under the title", '<textarea data-ta="lines" rows="3" placeholder="' + attr([w.category, w.subtitle].filter(Boolean).join("\n")) + '">' + esc((o.lines || []).join("\n")) + "</textarea>",
+      fld("Title", '<input data-' + pre + '="title" value="' + attr(o.title) + '" placeholder="' + attr(w.title) + '">', "Empty uses the work's title.") +
+      fld("Year", '<input data-' + pre + '="year" value="' + attr(y) + '" placeholder="' + attr(yw || "2024-25") + '">', yHint) +
+      fld("Lines under the title", '<textarea data-' + pre + '="lines" rows="3" placeholder="' + attr([w.category, w.subtitle].filter(Boolean).join("\n")) + '">' + esc((o.lines || []).join("\n")) + "</textarea>",
         "Empty uses the work's category and description. One per line, up to three.") +
-      fld("Web address instead", '<input data-ta="url" value="' + attr(o.url) + '" placeholder="Empty opens the work itself">') +
-      fld("Drawing", sel("ta-art", [["", w.art ? "The work's drawing (" + w.art + ")" : "Browser window"]].concat(arts()), o.art || "", "data-ta-art")) +
-      fld("Circle", seg("ta-size", [["auto", "Auto"]].concat(SIZE_NAMES), T.SIZES[o.size] ? o.size : "auto"), "Auto follows a pattern by place; here it is " + sizeName + ".") +
-      logoField({ id: w.id, work: w.id, logo: o.logo }, w, "ta") +
-      fld("Line down from the bar", '<div class="l-drop"><input type="range" min="0" max="600" step="2" data-ta-drop value="' + (auto ? autoDrop : px) + '"' + (auto ? ' class="is-auto"' : "") + ' aria-label="Line length">' +
-        '<span class="l-unit"><input type="number" min="0" max="600" data-ta-dropn value="' + attr(px) + '" placeholder="auto" aria-label="Pixels"> px</span>' +
-        '<label class="m-check"><input type="checkbox" data-ta-dropauto' + (auto ? " checked" : "") + "> Auto</label></div>",
+      fld("Web address instead", '<input data-' + pre + '="url" value="' + attr(o.url) + '" placeholder="Empty opens the work itself">') +
+      fld("Drawing", sel(pre + "-art", [["", w.art ? "The work's drawing (" + w.art + ")" : "Browser window"]].concat(arts()), o.art || "", "data-" + pre + "-art")) +
+      fld("Circle", seg(pre + "-size", [["auto", "Auto"]].concat(SIZE_NAMES), T.SIZES[o.size] ? o.size : "auto"), "Auto follows a pattern by place; here it is " + sizeName + ".") +
+      logoField({ id: w.id, work: w.id, logo: o.logo }, w, pre) +
+      fld("Line down from the bar", '<div class="l-drop"><input type="range" min="0" max="600" step="2" data-' + pre + '-drop value="' + (auto ? autoDrop : px) + '"' + (auto ? ' class="is-auto"' : "") + ' aria-label="Line length">' +
+        '<span class="l-unit"><input type="number" min="0" max="600" data-' + pre + '-dropn value="' + attr(px) + '" placeholder="auto" aria-label="Pixels"> px</span>' +
+        '<label class="m-check"><input type="checkbox" data-' + pre + '-dropauto' + (auto ? " checked" : "") + "> Auto</label></div>",
         "On a wide screen. Auto staggers the projects by their place; here " + autoDrop + " px.") +
-      (canL || canR ? fld("Place within " + (yl || "the works without a year"), '<div class="l-logo-row"><button type="button" class="m-btn m-small" data-ta-move="-1"' + (canL ? "" : " disabled") + ">&#8592; Move left</button>" +
-        '<button type="button" class="m-btn m-small" data-ta-move="1"' + (canR ? "" : " disabled") + ">Move right &#8594;</button></div>", "Among the projects of the same year; the years keep their order.") : "") +
+      (canL || canR ? fld("Place within " + (yl || "the works without a year"), '<div class="l-logo-row"><button type="button" class="m-btn m-small" data-' + pre + '-move="-1"' + (canL ? "" : " disabled") + ">&#8592; Move left</button>" +
+        '<button type="button" class="m-btn m-small" data-' + pre + '-move="1"' + (canR ? "" : " disabled") + ">Move right &#8594;</button></div>", "Among the projects of the same year; the years keep their order.") : "") +
       "</div>";
   }
-  /* select a project of All projects (from the picker, or clicked in the preview), showing All projects in the preview */
-  function pickAll(id, fromPreview) {
-    st.sel.all = id || null; typing = null;
-    var show = !!id && st.tlView !== "all";
-    if (show) st.tlView = "all";
+  /* select a project of All projects or of a group page (from the picker, or clicked in the preview), showing that page in the preview */
+  function pickOn(sc, id, fromPreview) {
+    sc.set(id); typing = null;
+    var show = !!id && st.tlView !== sc.view;
+    if (show) st.tlView = sc.view;
     drawSide();
     if (show) { saveDraft(); sendPreview(); } else sendSelect();
-    if (fromPreview) { var insp = $(".l-ta"); if (insp) reveal(insp, true); }
+    if (fromPreview) { var insp = $(".l-" + sc.pre); if (insp) reveal(insp, true); }
+  }
+  /* show a group's page in the preview and its settings in the panel */
+  function openGroup(gid, scroll) {
+    st.grp = gid; st.tlView = "group:" + gid; typing = null;
+    saveDraft(); drawSide(); sendPreview();
+    if (scroll) reveal($(".l-gp"), true);
   }
 
   /* ---------- front page panel events ---------- */
@@ -780,7 +845,7 @@
       st.sel.contents = Math.max(0, ci - 1); drawSide(); sendPreview();
     };
     // timeline
-    $$('input[name="tl-view"]', side).forEach(function (r) { r.onchange = function () { st.tlView = r.value; saveDraft(); sendPreview(); }; });
+    $$('input[name="tl-view"]', side).forEach(function (r) { r.onchange = function () { st.tlView = r.value; saveDraft(); drawSide(); sendPreview(); }; });
     $$("[data-tl]", side).forEach(function (inp) { inp.oninput = function () { var k = inp.dataset.tl, v = inp.value; change(function (s) { if (v) s.timeline[k] = v; else delete s.timeline[k]; }, { typing: "tl:" + k }); }; });
     var tb = $("[data-tl-btn]", side);
     if (tb) tb.onchange = function () { change(function (s) { if (tb.checked) delete s.timeline.allButton; else s.timeline.allButton = ""; }); };
@@ -948,50 +1013,69 @@
       change(function (s) { s.timeline.items.splice(ti, 1); });
       st.sel.timeline = null; drawSide(); sendPreview();
     };
-    wireAll(side, allConf);
+    // group pages
+    var tpg = $("[data-tl-page]", side);
+    if (tpg) tpg.onclick = function () { openGroup(tpg.dataset.tlPage, true); };
+    $$('input[name="tg-group"]', side).forEach(function (r) { r.onchange = function () { openGroup(r.value, false); }; });
+    var gid = st.grp;
+    function gpage(s, fn) { var sc = scopeGroup(gid); fn(sc.conf(s)); sc.tidy(s); }
+    $$("[data-tgp]", side).forEach(function (inp) { inp.oninput = function () { var k = inp.dataset.tgp, v = inp.value; change(function (s) { gpage(s, function (pg) { if (v) pg[k] = v; else delete pg[k]; }); }, { typing: "tgp:" + gid + k }); }; });
+    $$('input[name="tgp-order"]', side).forEach(function (r) { r.onchange = function () { change(function (s) { gpage(s, function (pg) { pg.order = r.value; }); }); }; });
+    var tgi = $("[data-tg-item]", side);
+    if (tgi) tgi.onclick = function () {
+      var k = -1; tlConf().items.forEach(function (x, j) { if (x.id === gid && k < 0) k = j; });
+      if (k < 0) return;
+      st.sel.timeline = k; st.tlView = "front"; typing = null;
+      saveDraft(); drawSide(); sendPreview();
+      reveal($(".l-inspector:not(.l-ta):not(.l-tg)"), true);
+    };
+    wirePage(side, scopeAll());
+    if (gid) wirePage(side, scopeGroup(gid));
   }
-  /* All projects: the picker and the selected project's own settings (timeline.all.items[id]) */
-  function wireAll(side, allConf) {
-    var id = st.sel.all, pick = $("[data-ta-pick]", side);
-    if (pick) pick.onchange = function () { pickAll(pick.value, false); };
-    if (!id || !$(".l-ta [data-ta]", side)) return;
+  /* All projects or a group page: the picker and the selected project's own settings (the page's items[id]) */
+  function wirePage(side, sc) {
+    var pre = sc.pre, id = sc.get(), pick = $("[data-" + pre + "-pick]", side);
+    if (pick) pick.onchange = function () { pickOn(sc, pick.value, false); };
+    if (!id || !$(".l-" + pre + " [data-" + pre + "]", side)) return;
     // change this project's settings; empty ones are removed, so an untouched project stays automatic
     function setOwn(fn, opts) {
       change(function (s) {
-        var a = allConf(s), m = a.items && typeof a.items === "object" && !Array.isArray(a.items) ? a.items : (a.items = {});
+        var a = sc.conf(s), m = a.items && typeof a.items === "object" && !Array.isArray(a.items) ? a.items : (a.items = {});
         var o = m[id] && typeof m[id] === "object" && !Array.isArray(m[id]) ? m[id] : (m[id] = {});
         fn(o);
         if (!Object.keys(o).length) delete m[id];
         if (!Object.keys(m).length) delete a.items;
+        sc.tidy(s);
       }, opts);
     }
-    $$("[data-ta]", side).forEach(function (inp) {
+    $$("[data-" + pre + "]", side).forEach(function (inp) {
+      var k = inp.getAttribute("data-" + pre);
       inp.oninput = function () {
-        var k = inp.dataset.ta, v = inp.value;
+        var v = inp.value;
         setOwn(function (o) {
           if (k === "lines") { var l = v.split("\n").map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 3); if (l.length) o.lines = l; else delete o.lines; }
           else if (k === "year") { var y = v.trim().replace(DASHES, "-"); if (y) o.year = y; else delete o.year; }
           else if (k === "url") { var u = v.trim(); if (u && u !== "https://") o.url = u; else delete o.url; }
           else if (v.trim()) o[k] = v; else delete o[k];
-        }, { typing: "ta:" + id + k });
+        }, { typing: pre + ":" + id + k });
       };
-      if (inp.dataset.ta === "year" || inp.dataset.ta === "title") inp.onchange = function () { drawSide(); };   // its place and name in the picker
+      if (k === "year" || k === "title") inp.onchange = function () { drawSide(); };   // its place and name in the picker
     });
-    var art = $("[data-ta-art]", side);
+    var art = $("[data-" + pre + "-art]", side);
     if (art) art.onchange = function () { setOwn(function (o) { if (art.value) o.art = art.value; else delete o.art; }); };
-    $$('input[name="ta-size"]', side).forEach(function (r) { r.onchange = function () { setOwn(function (o) { if (r.value === "auto") delete o.size; else o.size = r.value; }); }; });
-    var logo = $("[data-ta-logo]", side);
+    $$('input[name="' + pre + '-size"]', side).forEach(function (r) { r.onchange = function () { setOwn(function (o) { if (r.value === "auto") delete o.size; else o.size = r.value; }); }; });
+    var logo = $("[data-" + pre + "-logo]", side);
     if (logo) logo.onchange = function () { setOwn(function (o) { if (logo.value) o.logo = logo.value; else delete o.logo; }); };
-    var svg = $("[data-ta-svg]", side);
+    var svg = $("[data-" + pre + "-svg]", side);
     if (svg) svg.onclick = function () {
-      var r = allRows().filter(function (x) { return x.id === id; })[0]; if (!r) return;
+      var r = sc.rows().filter(function (x) { return x.id === id; })[0]; if (!r) return;
       var a = r.o.art || r.w.art || "web";
       window.Repo.saveBlob(new Blob([window.Covers.svg(window.Covers.has(a) ? a : "web", { id: id })], { type: "image/svg+xml" }), id + ".svg");
     };
-    var dr = $("[data-ta-drop]", side), dn = $("[data-ta-dropn]", side), da = $("[data-ta-dropauto]", side);
+    var dr = $("[data-" + pre + "-drop]", side), dn = $("[data-" + pre + "-dropn]", side), da = $("[data-" + pre + "-dropauto]", side);
     function setDrop(v, from) {
       v = Math.max(0, Math.min(600, Math.round(v)));
-      setOwn(function (o) { o.drop = v; }, { typing: "ta-drop:" + id });
+      setOwn(function (o) { o.drop = v; }, { typing: pre + "-drop:" + id });
       if (from !== "range") dr.value = v;
       if (from !== "num") dn.value = v;
       dr.classList.remove("is-auto"); da.checked = false;
@@ -1000,24 +1084,29 @@
     if (dn) dn.oninput = function () { var v = parseFloat(dn.value); if (!isNaN(v)) setDrop(v, "num"); };
     // leaving Auto starts from the automatic length, so the line does not jump
     if (da) da.onchange = function () { var v = +dr.value; setOwn(function (o) { if (da.checked) delete o.drop; else o.drop = isNaN(v) ? 60 : v; }); };
-    $$("[data-ta-move]", side).forEach(function (b) {
+    $$("[data-" + pre + "-move]", side).forEach(function (b) {
       b.onclick = function () {
-        var rows = allRows(), i = -1;
+        var rows = sc.rows(), i = -1;
         rows.forEach(function (x, j) { if (x.id === id) i = j; });
-        var j = i + (+b.dataset.taMove);
+        var j = i + (+b.getAttribute("data-" + pre + "-move"));
         if (i < 0 || j < 0 || j >= rows.length || yearOf(rows[i]) !== yearOf(rows[j])) return;
         var ids = rows.map(function (x) { return x.id; }), t = ids[i]; ids[i] = ids[j]; ids[j] = t;
-        change(function (s) { allConf(s).sequence = ids; });
+        change(function (s) { sc.conf(s).sequence = ids; });
       };
     });
-    var reset = $("[data-ta-reset]", side);
+    var reset = $("[data-" + pre + "-reset]", side);
     if (reset) reset.onclick = function () {
-      change(function (s) { var a = allConf(s); if (a.items) { delete a.items[id]; if (!Object.keys(a.items).length) delete a.items; } });
+      change(function (s) { var a = sc.conf(s); if (a.items) { delete a.items[id]; if (!Object.keys(a.items).length) delete a.items; } sc.tidy(s); });
     };
-    var out = $("[data-ta-out]", side);
+    var out = $("[data-" + pre + "-out]", side);
     if (out) out.onclick = function () {
-      st.sel.all = null;
-      change(function (s) { var a = allConf(s), h = a.hide = Array.isArray(a.hide) ? a.hide : ["awards"]; if (h.indexOf(id) < 0) h.push(id); });
+      sc.set(null);
+      if (sc.kind === "group") {
+        change(function (s) { var it = groupItem(s, sc.gid), at = it ? it.works.indexOf(id) : -1; if (at > -1) it.works.splice(at, 1); sc.tidy(s); });
+        toast("Taken out of the group. To bring it back, select the group on the front page and tick it under Works in the group.");
+        return;
+      }
+      change(function (s) { var a = sc.conf(s), h = a.hide = Array.isArray(a.hide) ? a.hide : ["awards"]; if (h.indexOf(id) < 0) h.push(id); });
       toast("Left out of All projects. To bring it back, untick it under Left out of All projects.");
     };
   }
