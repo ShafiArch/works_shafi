@@ -315,7 +315,99 @@
       "otherLabel": "Other works",
       "hide": [
         "awards"
-      ]
+      ],
+      "items": {
+        "kybele": {
+          "size": "m",
+          "drop": 30
+        },
+        "sentience": {
+          "size": "m",
+          "drop": 214
+        },
+        "fabrication-works": {
+          "size": "m",
+          "drop": 75
+        },
+        "parametric-screening": {
+          "size": "m",
+          "drop": 214
+        },
+        "simulation-workflows": {
+          "size": "m",
+          "drop": 75
+        },
+        "hasan-residence": {
+          "size": "m",
+          "drop": 214
+        },
+        "gulshan-restaurant": {
+          "size": "m",
+          "drop": 75
+        },
+        "workshop-sessions": {
+          "size": "m",
+          "drop": 30
+        },
+        "shakharia-residence": {
+          "size": "m",
+          "drop": 214
+        },
+        "mazharul-residence": {
+          "size": "m",
+          "drop": 30
+        },
+        "ari-office": {
+          "size": "m",
+          "drop": 214
+        },
+        "lego-city": {
+          "size": "m"
+        },
+        "metal-roofing": {
+          "size": "m",
+          "drop": 214
+        },
+        "golf-hotel": {
+          "size": "m",
+          "drop": 15
+        },
+        "space-under-flyover": {
+          "size": "m",
+          "drop": 214
+        },
+        "natural-healing": {
+          "size": "m",
+          "drop": 214
+        },
+        "sundar-bari": {
+          "size": "m",
+          "drop": 20
+        },
+        "ida-interior": {
+          "size": "m",
+          "drop": 214
+        },
+        "handloom-dwelling": {
+          "size": "m",
+          "drop": 30
+        },
+        "architects-center": {
+          "size": "m",
+          "drop": 214
+        },
+        "grasshopper-collection": {
+          "size": "m",
+          "drop": 70
+        },
+        "transport-visualization": {
+          "size": "m",
+          "drop": 214
+        },
+        "target2plan": {
+          "drop": 214
+        }
+      }
     },
     "phases": [],
     "items": [
