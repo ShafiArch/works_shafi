@@ -450,7 +450,32 @@
           "grasshopper-collection"
         ],
         "size": "l",
-        "drop": 228
+        "drop": 228,
+        "page": {
+          "items": {
+            "target2plan": {
+              "size": "m"
+            },
+            "kybele": {
+              "size": "m",
+              "drop": 128
+            },
+            "sentience": {
+              "size": "m"
+            },
+            "fabrication-works": {
+              "size": "m",
+              "drop": 128
+            },
+            "parametric-screening": {
+              "size": "m"
+            },
+            "grasshopper-collection": {
+              "size": "m",
+              "drop": 128
+            }
+          }
+        }
       },
       {
         "id": "simulation-workflows",
@@ -478,7 +503,36 @@
           "ida-interior"
         ],
         "size": "xl",
-        "drop": 100
+        "drop": 100,
+        "page": {
+          "items": {
+            "lego-city": {
+              "size": "m"
+            },
+            "space-under-flyover": {
+              "size": "m",
+              "drop": 128
+            },
+            "natural-healing": {
+              "size": "m"
+            },
+            "sundar-bari": {
+              "size": "m",
+              "drop": 128
+            },
+            "ida-interior": {
+              "size": "m"
+            },
+            "handloom-dwelling": {
+              "size": "m",
+              "drop": 128
+            },
+            "architects-center": {
+              "size": "m",
+              "drop": 30
+            }
+          }
+        }
       },
       {
         "id": "flipbook",
