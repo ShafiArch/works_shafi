@@ -200,7 +200,8 @@
   /* the logo file of an item: its own choice, its id, or its work's */
   function logoOf(it, logos) { return it.logo || (logos && (logos[it.id] || (it.work && logos[it.work]))) || ""; }
   function markHTML(it, R) {
-    var src = R.circle.content === "drawings" ? "" : logoOf(it, R.logos);
+    // animated drawings: only a logo file chosen for this very item still shows instead
+    var src = R.circle.content === "drawings" ? it.logo || "" : logoOf(it, R.logos);
     if (!src) return '<canvas class="tl-canvas" data-art="' + esc(it.art) + '" aria-hidden="true"></canvas>';
     if (R.circle.logoColors === "original") return '<img class="tl-logo is-original" src="' + esc(src) + '" alt="" aria-hidden="true">';
     var url = S.abs(src, location.href).replace(/"/g, "%22");

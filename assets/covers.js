@@ -7,6 +7,7 @@
      handloom, roofing, gallery, loft, sentience, residence, renovation, hotel,
      courtyard, office, restaurant, transport, award     (portfolio projects added November 2026)
      book                                                (the Flipbook, the portfolio as a book)
+     drape, bubbles, section, screen, cap, compass       (made for the timeline circles, December 2026)
    The same drawings appear on the book covers, the contents cards and the timeline
    circles; each place sets its own colours with --cover-ink, --cover-accent and
    --cover-paper on the canvas. Add a new drawing by adding an entry to ART below. */
@@ -871,6 +872,273 @@
     }
   };
 
+  /* ---------- drawings made for the timeline circles (December 2026) ---------- */
+
+  /* the first part of a polyline, by length: f = 0 nothing, 1 all of it */
+  function part(pts, f, closed) {
+    var p = closed ? pts.concat([pts[0]]) : pts, len = [0], k;
+    for (k = 1; k < p.length; k++) len.push(len[k - 1] + Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1], p[k][2] - p[k - 1][2]));
+    var want = clamp(f, 0, 1) * len[len.length - 1], out = [p[0]];
+    for (k = 1; k < p.length; k++) {
+      if (len[k] <= want) { out.push(p[k]); continue; }
+      var u = (want - len[k - 1]) / ((len[k] - len[k - 1]) || 1);
+      if (u > 0) out.push([lerp(p[k - 1][0], p[k][0], u), lerp(p[k - 1][1], p[k][1], u), lerp(p[k - 1][2], p[k][2], u)]);
+      break;
+    }
+    return out;
+  }
+  /* a spring mesh under gravity (Verlet), as in the Grasshopper collection's Kangaroo previews */
+  function makeCloth(n, m, place) {
+    var P = [], C = [], i, j;
+    for (i = 0; i < n; i++) for (j = 0; j < m; j++) { var p = place(i, j); P.push({ p: p.slice(), q: p.slice(), o: p.slice() }); }
+    function id(a, b) { return a * m + b; }
+    function add(a, b) { C.push([a, b, Math.hypot(P[a].p[0] - P[b].p[0], P[a].p[1] - P[b].p[1], P[a].p[2] - P[b].p[2])]); }
+    for (i = 0; i < n; i++) for (j = 0; j < m; j++) {
+      if (i < n - 1) add(id(i, j), id(i + 1, j));
+      if (j < m - 1) add(id(i, j), id(i, j + 1));
+      if (i < n - 1 && j < m - 1) { add(id(i, j), id(i + 1, j + 1)); add(id(i + 1, j), id(i, j + 1)); }
+    }
+    return { n: n, m: m, P: P, C: C, id: id };
+  }
+  function stepCloth(c, dt, g, iters, damp, collide) {
+    var P = c.P, i, k;
+    for (i = 0; i < P.length; i++) {
+      var a = P[i], vx = (a.p[0] - a.q[0]) * damp, vy = (a.p[1] - a.q[1]) * damp, vz = (a.p[2] - a.q[2]) * damp;
+      a.q = a.p.slice(); a.p[0] += vx; a.p[1] += vy; a.p[2] += vz + g * dt * dt;
+    }
+    for (k = 0; k < iters; k++) {
+      for (i = 0; i < c.C.length; i++) {
+        var e = c.C[i], p = P[e[0]].p, q = P[e[1]].p, dx = q[0] - p[0], dy = q[1] - p[1], dz = q[2] - p[2];
+        var len = Math.hypot(dx, dy, dz) || 1e-6, d = (len - e[2]) / len / 2;
+        p[0] += dx * d; p[1] += dy * d; p[2] += dz * d; q[0] -= dx * d; q[1] -= dy * d; q[2] -= dz * d;
+      }
+      for (i = 0; i < P.length; i++) collide(P[i].p);
+    }
+  }
+
+  /* Grasshopper collection: a Kangaroo mesh drops and drapes over a sphere, again and again */
+  ART.drape = {
+    view: { el: 0.38, spin: 0.1 }, fit: { z: 0, r: 0.95 },
+    init: function (s) { s.c = makeCloth(15, 15, function (i, j) { return [lerp(-0.72, 0.72, i / 14) + 0.001 * i, lerp(-0.72, 0.72, j / 14), 0.44]; }); },
+    step: function (t, s) {
+      var c = s.c, C = [0, 0, -0.07], r = 0.48, ground = -0.56, dt = 1 / 60, out = [], i, j, k;
+      if (s.cycle === undefined) { s.cycle = t; s.sim = t; }
+      if (t - s.cycle > 8) { c.P.forEach(function (a) { a.p = a.o.slice(); a.q = a.o.slice(); }); s.cycle = t; s.sim = t; }
+      var n = Math.min(4, Math.floor((t - s.sim) / dt));
+      for (k = 0; k < n; k++) stepCloth(c, dt, -1.8, 4, 0.98, function (p) {
+        var dx = p[0] - C[0], dy = p[1] - C[1], dz = p[2] - C[2], d = Math.hypot(dx, dy, dz);
+        if (d < r + 0.015) { var f = (r + 0.015) / d; p[0] = C[0] + dx * f; p[1] = C[1] + dy * f; p[2] = C[2] + dz * f; }
+        if (p[2] < ground) p[2] = ground;
+      });
+      if (n > 0) { s.sim += n * dt; if (t - s.sim > dt * 4) s.sim = t; }
+      var fade = smooth((t - s.cycle) / 0.9);
+      for (i = 0; i < c.n; i++) { var row = []; for (j = 0; j < c.m; j++) row.push(c.P[c.id(i, j)].p); out.push(L(row, { w: 0.9, a: 0.92 * fade })); }
+      for (j = 0; j < c.m; j++) { var col = []; for (i = 0; i < c.n; i++) col.push(c.P[c.id(i, j)].p); out.push(L(col, { w: 0.9, a: 0.92 * fade })); }
+      for (k = -2; k <= 2; k++) { var z = C[2] + k * 0.18; out.push(L(circle([0, 0, z], Math.sqrt(Math.max(0, r * r - (z - C[2]) * (z - C[2]))), 40), { closed: true, a: 0.22, dash: [0.02, 0.02] })); }
+      out.push(L(circle([0, 0, ground], 0.86, 56), { closed: true, a: 0.2 }));
+      return out;
+    }
+  };
+
+  /* Target2Plan: a bubble diagram of rooms squares up, packs into a plan, and gets its
+     walls, windows and door (after the tool's own animation). Flat, seen from above. */
+  ART.bubbles = {
+    view: { az: 0, el: 0, spin: 0 },
+    init: function (s) {
+      // rooms: the bubble [x, z, r] and the room it becomes [x0, z0, x1, z1]
+      s.rooms = [
+        { b: [-1.08, 0.3, 0.42], r: [-1.45, -0.25, -0.5, 0.65] }, { b: [-0.3, 0.98, 0.36], r: [-0.5, 0.4, 0.3, 1.15] },
+        { b: [0.56, 0.98, 0.36], r: [0.3, 0.4, 1.1, 1.15] }, { b: [1.16, 0.94, 0.22], r: [1.1, 0.45, 1.45, 1.2] },
+        { b: [-0.2, -0.26, 0.54], r: [-0.5, -0.72, 0.85, 0.4] }, { b: [0.42, -0.36, 0.26], r: [0.85, -0.15, 1.45, 0.4] }
+      ];
+      s.links = [[0, 4], [1, 4], [2, 4], [5, 4], [1, 2], [2, 3]];
+      var w = [[-1.45, -0.25], [-1.45, 0.65], [-0.5, 0.65], [-0.5, 1.15], [1.1, 1.15], [1.1, 0.4], [1.45, 0.4], [1.45, -0.15], [0.85, -0.15], [0.85, -0.72], [-0.5, -0.72], [-0.5, -0.25]];
+      var T = 0.07, n = w.length;
+      s.inner = w.map(function (p) { return [p[0], 0, p[1]]; });
+      s.outer = w.map(function (p, k) {            // the wall's outer face: each corner moved out along both walls
+        var a = w[(k + n - 1) % n], b = w[(k + 1) % n], ox = 0, oz = 0;
+        [[a, p], [p, b]].forEach(function (e) { var dx = e[1][0] - e[0][0], dz = e[1][1] - e[0][1], l = Math.hypot(dx, dz); ox += -dz / l * T; oz += dx / l * T; });
+        return [p[0] + ox, 0, p[1] + oz];
+      });
+      s.T = T;
+    },
+    step: function (t, s) {
+      var out = [], cyc = 14, u = frac(t / cyc) * cyc, T = s.T;
+      var fade = smooth(u / 0.6) * (1 - smooth((u - 12.9) / 1.0));
+      var m = smooth((u - 2.2) / 2.4), walls = smooth((u - 4.7) / 2.0), open = smooth((u - 6.8) / 1.3);
+      var cs = s.rooms.map(function (rm, k) {
+        var fl = 1 - m, bx = rm.b[0] + 0.035 * Math.sin(t * 0.9 + k * 2.1) * fl, bz = rm.b[1] + 0.035 * Math.cos(t * 0.8 + k * 1.3) * fl;
+        var cx = (rm.r[0] + rm.r[2]) / 2, cz = (rm.r[1] + rm.r[3]) / 2, hw = (rm.r[2] - rm.r[0]) / 2, hh = (rm.r[3] - rm.r[1]) / 2, pts = [];
+        if (m >= 1) pts = [[rm.r[0], 0, rm.r[1]], [rm.r[2], 0, rm.r[1]], [rm.r[2], 0, rm.r[3]], [rm.r[0], 0, rm.r[3]]];
+        else for (var i = 0; i < 64; i++) {
+          var a = i / 64 * TAU, ca = Math.cos(a), sa = Math.sin(a), q = Math.min(hw / (Math.abs(ca) || 1e-6), hh / (Math.abs(sa) || 1e-6));
+          pts.push([lerp(bx + rm.b[2] * ca, cx + q * ca, m), 0, lerp(bz + rm.b[2] * sa, cz + q * sa, m)]);
+        }
+        out.push(L(pts, { closed: true, w: 1, a: lerp(0.92, 0.5, walls) * fade }));
+        return [lerp(bx, cx, m), 0, lerp(bz, cz, m)];
+      });
+      if (m < 1) s.links.forEach(function (e) { out.push(L([cs[e[0]], cs[e[1]]], { a: 0.4 * (1 - m) * fade, dash: [0.04, 0.04] })); });
+      if (walls > 0) {
+        out.push(L(part(s.inner, walls, true), { w: 1.1, a: 0.92 * fade }));
+        out.push(L(part(s.outer, walls, true), { w: 1.7, a: 0.92 * fade }));
+      }
+      if (open > 0) {
+        // windows: a pane line inside the wall, with its two jambs; [along from, to, at, wall: h or v, outward sign]
+        [[-0.32, 0.12, 1.15, "h", 1], [0.5, 0.9, 1.15, "h", 1], [-0.02, 0.42, -1.45, "v", -1], [0.02, 0.62, -0.72, "h", -1], [-0.04, 0.29, 1.45, "v", 1]].forEach(function (wd) {
+          var mid = (wd[0] + wd[1]) / 2, half = (wd[1] - wd[0]) / 2 * open, c = wd[2] + wd[4] * T / 2, e = wd[2] + wd[4] * T;
+          function P(al, ac) { return wd[3] === "h" ? [al, 0, ac] : [ac, 0, al]; }
+          out.push(L([P(mid - half, c), P(mid + half, c)], { w: 0.8, a: 0.9 * fade }));
+          [mid - half, mid + half].forEach(function (al) { out.push(L([P(al, wd[2]), P(al, e)], { w: 1.2, a: 0.9 * fade })); });
+        });
+        // the entrance: a door leaf swinging in, its arc, and the entry mark outside
+        var hx = -0.36, hz = -0.72, len = 0.3, phi = open * Math.PI / 2, arc = [];
+        for (var k = 0; k <= 12; k++) { var a2 = phi * k / 12; arc.push([hx + len * Math.cos(a2), 0, hz + len * Math.sin(a2)]); }
+        out.push(L([[hx, 0, hz], arc[arc.length - 1]], { w: 1.3, a: 0.92 * fade }));
+        out.push(L(arc, { a: 0.5 * fade }));
+        out.push(L([[hx + 0.15, 0, hz - T - 0.05], [hx + 0.07, 0, hz - T - 0.19], [hx + 0.23, 0, hz - T - 0.19]], { closed: true, c: "accent", w: 1.2, a: 0.92 * open * fade }));
+        // inner doors
+        [[0.3, 0.4, 1], [-0.5, 0.05, 1], [0.85, 0.02, -1]].forEach(function (d, k) {
+          var l2 = 0.2, ph = open * Math.PI / 2, pts = [];
+          for (var i = 0; i <= 8; i++) { var a3 = ph * i / 8; pts.push(k === 0 ? [d[0] + l2 * Math.cos(a3), 0, d[1] - l2 * Math.sin(a3)] : [d[0] - d[2] * l2 * Math.sin(a3), 0, d[1] + l2 * Math.cos(a3)]); }
+          out.push(L([[d[0], 0, d[1]], pts[pts.length - 1]], { a: 0.8 * fade })); out.push(L(pts, { a: 0.4 * fade }));
+        });
+      }
+      return out;
+    }
+  };
+
+  /* Space Under Flyover: the section. A deck on a hammerhead pier, traffic above,
+     and the reclaimed ground below: a stall, a swing, people crossing. Flat, seen in section. */
+  ART.section = {
+    view: { az: 0, el: 0, spin: 0 },
+    step: function (t) {
+      var out = [], k;
+      function P(x, z) { return [x, 0, z]; }
+      function rr(x, z, w, h, r, o) {               // a rounded box, centre of its base at x, z
+        var pts = [], cs = [[x + w / 2 - r, z + r, -0.25], [x + w / 2 - r, z + h - r, 0], [x - w / 2 + r, z + h - r, 0.25], [x - w / 2 + r, z + r, 0.5]];
+        cs.forEach(function (c) { for (var i = 0; i <= 4; i++) { var a = (c[2] + i / 16) * TAU; pts.push(P(c[0] + r * Math.cos(a), c[1] + r * Math.sin(a))); } });
+        out.push(L(pts, Object.assign({ closed: true }, o)));
+      }
+      // ground, with the hatch of cut earth
+      out.push(L([P(-1.34, 0), P(1.34, 0)], { w: 1.5 }));
+      for (k = -12; k <= 12; k++) out.push(L([P(k * 0.105 + 0.03, 0), P(k * 0.105 - 0.03, -0.07)], { a: 0.35 }));
+      // pier and its hammerhead
+      out.push(L([P(-0.11, 0), P(-0.11, 0.72), P(-0.56, 0.86), P(-0.56, 0.93), P(0.56, 0.93), P(0.56, 0.86), P(0.11, 0.72), P(0.11, 0)], { w: 1.3 }));
+      out.push(L([P(-0.2, 0), P(-0.2, 0.05), P(0.2, 0.05), P(0.2, 0)], { a: 0.6 }));
+      // deck: two box girders under one slab, parapets and a median
+      [-1, 1].forEach(function (g) {
+        out.push(L([P(g * 0.14, 1.1), P(g * 0.2, 0.93), P(g * 0.52, 0.93), P(g * 0.66, 1.1)], { w: 1.1 }));
+        out.push(L([P(g * 0.27, 1.07), P(g * 0.29, 0.98), P(g * 0.47, 0.98), P(g * 0.55, 1.07)], { closed: true, a: 0.5 }));
+        out.push(L([P(g * 1.22, 1.17), P(g * 1.22, 1.33), P(g * 1.17, 1.33), P(g * 1.17, 1.17)], { w: 1.1 }));
+      });
+      out.push(L([P(-1.24, 1.17), P(1.24, 1.17), P(1.24, 1.13), P(0.66, 1.1), P(-0.66, 1.1), P(-1.24, 1.13)], { closed: true, w: 1.3 }));
+      out.push(L([P(-0.03, 1.17), P(-0.03, 1.27), P(0.03, 1.27), P(0.03, 1.17)], { a: 0.7 }));
+      // traffic passing through the section, seen head on: [x, width, height, period, offset]
+      [[-0.86, 0.3, 0.2, 5.5, 0], [-0.4, 0.3, 0.34, 8, 0.4], [0.42, 0.3, 0.2, 6.5, 0.7], [0.88, 0.26, 0.19, 5, 0.25]].forEach(function (c) {
+        var u = frac(t / c[3] + c[4]), a = smooth(u / 0.12) * (1 - smooth((u - 0.62) / 0.14)), z = 1.2 + 0.006 * Math.sin(t * 9 + c[0] * 7);
+        if (a <= 0.01) return;
+        rr(c[0], z, c[1], c[2], 0.045, { w: 1, a: 0.92 * a });
+        out.push(L([P(c[0] - c[1] / 2 + 0.035, z + c[2] * 0.56), P(c[0] + c[1] / 2 - 0.035, z + c[2] * 0.56)], { a: 0.6 * a }));
+        [-1, 1].forEach(function (g) { out.push(L([P(c[0] + g * (c[1] / 2 - 0.05), z), P(c[0] + g * (c[1] / 2 - 0.05), 1.17)], { w: 2, a: 0.9 * a })); });
+      });
+      // a stall with its awning, left bay
+      out.push(L([P(-1.02, 0), P(-1.02, 0.24), P(-0.62, 0.24), P(-0.62, 0)], { w: 1 }));
+      out.push(L([P(-1.0, 0.24), P(-1.0, 0.5)], { a: 0.7 })); out.push(L([P(-0.64, 0.24), P(-0.64, 0.5)], { a: 0.7 }));
+      out.push(L([P(-1.1, 0.46), P(-1.02, 0.56), P(-0.62, 0.56), P(-0.54, 0.46)], { w: 1 }));
+      for (k = 0; k < 4; k++) out.push(L([P(-1.1 + k * 0.187, 0.46), P(-1.1 + (k + 0.5) * 0.187, 0.42), P(-1.1 + (k + 1) * 0.187 - 0.001, 0.46)], { a: 0.7 }));
+      // a swing hung from the deck, right bay
+      var sw = 0.3 * Math.sin(t * 2.2), sx = 0.86, top = 1.11, rope = 0.72;
+      [-0.07, 0.07].forEach(function (d) { out.push(L([P(sx + d, top), P(sx + d + rope * Math.sin(sw), top - rope * Math.cos(sw))], { a: 0.75 })); });
+      out.push(L([P(sx - 0.1 + rope * Math.sin(sw), top - rope * Math.cos(sw)), P(sx + 0.1 + rope * Math.sin(sw), top - rope * Math.cos(sw))], { c: "accent", w: 1.8 }));
+      // people crossing under the deck
+      [[-0.5, -0.14, 0.05, 0], [0.2, 0.62, 0.043, 0.5], [-1.26, -1.08, 0.03, 0.2], [1.02, 1.28, 0.034, 0.7]].forEach(function (p, i) {
+        var u = frac(t * p[2] * 2 + p[3]), go = u < 0.5 ? u * 2 : 2 - u * 2, x = lerp(p[0], p[1], smooth(go)), st = Math.sin(t * 6 + i) * 0.045, h = i > 1 ? 0.3 : 0.36;
+        out.push(L(circle([x, 0, h], 0.04, 12).map(function (q, n) { var a = n / 12 * TAU; return P(x + 0.04 * Math.cos(a), h + 0.04 * Math.sin(a)); }), { closed: true, w: 1 }));
+        out.push(L([P(x, h - 0.04), P(x, h * 0.42)], { w: 1.1 }));
+        out.push(L([P(x - st, 0), P(x, h * 0.42), P(x + st, 0)], { w: 1 }));
+        out.push(L([P(x - st * 0.8, h * 0.52), P(x, h * 0.78), P(x + st * 0.8, h * 0.52)], { a: 0.8 }));
+      });
+      return out;
+    }
+  };
+
+  /* Parametric Screening: a window frame filled with square panels that turn in a passing wave */
+  ART.screen = {
+    view: { el: 0.3, spin: 0.06, az: -0.5 },
+    step: function (t) {
+      var out = [], nx = 5, nz = 6, c = 0.26, W = nx * c, H = nz * c, i, j;
+      out.push(L([[-W / 2, 0, 0], [W / 2, 0, 0], [W / 2, 0, H], [-W / 2, 0, H]], { closed: true, w: 1.5 }));
+      out.push(L([[-W / 2 - 0.07, 0, -0.07], [W / 2 + 0.07, 0, -0.07], [W / 2 + 0.07, 0, H + 0.07], [-W / 2 - 0.07, 0, H + 0.07]], { closed: true, w: 1.1 }));
+      out.push(L([[-W / 2 - 0.2, 0.3, -0.07], [W / 2 + 0.2, 0.3, -0.07], [W / 2 + 0.2, -0.3, -0.07], [-W / 2 - 0.2, -0.3, -0.07]], { closed: true, a: 0.3 }));
+      for (i = 0; i < nx; i++) for (j = 0; j < nz; j++) {
+        var x = -W / 2 + (i + 0.5) * c, z = (j + 0.5) * c, d = Math.hypot(i - 2 - 2.2 * Math.sin(t * 0.35), j - 2.5 - 2.6 * Math.cos(t * 0.27));
+        var a = clamp(1.25 - d * 0.36, 0, 1) * Math.PI / 2, h = c * 0.43, ca = Math.cos(a) * h, sa = Math.sin(a) * h;
+        out.push(L([[x - ca, -sa, z - h], [x + ca, sa, z - h], [x + ca, sa, z + h], [x - ca, -sa, z + h]], { closed: true, w: a > 0.9 ? 1.3 : 0.9, c: a > 1.2 ? "accent" : undefined }));
+        out.push(L([[x, 0, z - h], [x, 0, z + h]], { a: 0.3 }));
+      }
+      return out;
+    }
+  };
+
+  /* Graduate Studies: a mortarboard, its tassel swinging */
+  ART.cap = {
+    view: { el: 0.42, spin: 0.12 },
+    step: function (t) {
+      var out = [], b = 0.86, z1 = 0.46, z0 = 0.4, k;
+      var top = [[b, 0, z1], [0, b, z1], [-b, 0, z1], [0, -b, z1]];
+      out.push(L(top, { closed: true, w: 1.4 }));
+      out.push(L(top.map(function (p) { return [p[0], p[1], z0]; }), { closed: true, w: 1 }));
+      top.forEach(function (p) { out.push(L([p, [p[0], p[1], z0]], { w: 1 })); });
+      for (k = 1; k <= 2; k++) out.push(L(top.map(function (p) { return [p[0] * k / 3, p[1] * k / 3, z1]; }), { closed: true, a: 0.22 }));
+      // the cap under the board
+      out.push(L(circle([0, 0, z0], 0.44, 40), { closed: true, w: 1 }));
+      out.push(L(circle([0, 0, -0.06], 0.47, 40), { closed: true, w: 1.3 }));
+      out.push(L(circle([0, 0, 0.04], 0.468, 40), { closed: true, a: 0.45 }));
+      for (k = 0; k < 12; k++) { var a = k / 12 * TAU; out.push(L([[0.44 * Math.cos(a), 0.44 * Math.sin(a), z0], [0.47 * Math.cos(a), 0.47 * Math.sin(a), -0.06]], { a: 0.5 })); }
+      // button, cord and tassel
+      out.push(L(circle([0, 0, z1 + 0.012], 0.07, 16), { closed: true, w: 1.2 })); out.push(D([0, 0, z1 + 0.012], { r: 1.8 }));
+      var e = [0.48, 0.38, z1 + 0.005], sw = 0.3 * Math.sin(t * 1.7) + 0.08 * Math.sin(t * 2.9), len = 0.52;
+      var tx = -0.62, ty = 0.78, end = [e[0] + tx * Math.sin(sw) * len, e[1] + ty * Math.sin(sw) * len, e[2] - Math.cos(sw) * len];
+      out.push(L([[0, 0, z1 + 0.012], e, end], { c: "accent", w: 1.2 }));
+      out.push(D(end, { c: "accent", r: 2.4 }));
+      for (k = -2; k <= 2; k++) out.push(L([end, [end[0] + tx * (Math.sin(sw) * 0.2 + k * 0.022), end[1] + ty * (Math.sin(sw) * 0.2 + k * 0.022), end[2] - 0.2]], { c: "accent", w: 0.9 }));
+      return out;
+    }
+  };
+
+  /* Undergraduate Studies: a pair of compasses draws a circle on a sheet, a set square beside it */
+  ART.compass = {
+    view: { el: 0.5, spin: 0.07, az: -0.5 },
+    step: function (t) {
+      var out = [], cyc = 9, u = frac(t / cyc), th = smooth(u / 0.72) * TAU, fade = 1 - smooth((u - 0.88) / 0.1), R = 0.6, H = 1.1, k;
+      var cx = -0.14, cy = 0.04;
+      out.push(L([[-0.9, -0.74, 0], [0.9, -0.74, 0], [0.9, 0.74, 0], [-0.9, 0.74, 0]], { closed: true, a: 0.45 }));
+      out.push(L([[cx - R - 0.12, cy, 0], [cx + R + 0.12, cy, 0]], { a: 0.3, dash: [0.05, 0.03] }));
+      out.push(L([[cx, cy - R - 0.12, 0], [cx, cy + R + 0.12, 0]], { a: 0.3, dash: [0.05, 0.03] }));
+      // set square
+      out.push(L([[0.52, -0.66, 0], [0.82, -0.66, 0], [0.82, -0.14, 0]], { closed: true, w: 1 }));
+      out.push(L([[0.66, -0.59, 0], [0.76, -0.59, 0], [0.76, -0.42, 0]], { closed: true, a: 0.5 }));
+      // the circle so far
+      var arc = [], n = Math.max(1, Math.round(th / TAU * 72));
+      for (k = 0; k <= n; k++) { var a = th * k / n; arc.push([cx + R * Math.cos(a), cy + R * Math.sin(a), 0]); }
+      out.push(L(arc, { c: "accent", w: 1.5, a: 0.92 * fade }));
+      // the compasses: needle leg at the centre, pencil leg at the end of the arc
+      var tip = [cx + R * Math.cos(th), cy + R * Math.sin(th), 0], apex = [cx + R * 0.5 * Math.cos(th), cy + R * 0.5 * Math.sin(th), H];
+      function along(p, q, f) { return [lerp(p[0], q[0], f), lerp(p[1], q[1], f), lerp(p[2], q[2], f)]; }
+      [[cx, cy, 0], tip].forEach(function (foot, i) {
+        var sh = along(apex, foot, 0.82), nx = -Math.sin(th) * 0.028, ny = Math.cos(th) * 0.028;
+        out.push(L([[apex[0] + nx, apex[1] + ny, apex[2]], [sh[0] + nx, sh[1] + ny, sh[2]], foot, [sh[0] - nx, sh[1] - ny, sh[2]], [apex[0] - nx, apex[1] - ny, apex[2]]], { w: 1.2 }));
+        if (i) out.push(D(foot, { c: "accent", r: 2 }));
+      });
+      out.push(L(circle(apex, 0.06, 14).map(function (p, i) { var a = i / 14 * TAU; return [apex[0] + 0.06 * Math.cos(a) * Math.cos(th), apex[1] + 0.06 * Math.cos(a) * Math.sin(th), apex[2] + 0.06 * Math.sin(a)]; }), { closed: true, w: 1.1 }));
+      out.push(L([[apex[0], apex[1], apex[2] + 0.06], [apex[0], apex[1], apex[2] + 0.22]], { w: 2 }));
+      var m1 = along(apex, [cx, cy, 0], 0.4), m2 = along(apex, tip, 0.4);
+      out.push(L([m1, m2], { a: 0.7 }));
+      out.push(D([cx, cy, 0], { r: 1.6 }));
+      return out;
+    }
+  };
+
   var DEF = { az: -0.65, el: 0.5, spin: 0.08, zoom: 0.4, yc: 0.55 };
   var sketches = [], raf = null;
 
@@ -904,6 +1172,9 @@
     // --cover-line: 1 draws outlines only, with fine lines even when small (timeline circles):
     // solid faces still hide what is behind them, but take no shading
     this.line = cs.getPropertyValue("--cover-line").trim() === "1";
+    // --cover-round: 1 fits the drawing to the circle of its box instead of the square
+    // (timeline circles): it fills the circle and keeps a small margin from the ring
+    this.round = cs.getPropertyValue("--cover-round").trim() === "1";
   };
   Sketch.prototype.resize = function () {
     // offset sizes ignore the 3D turn of the book, so a closed book still measures true
@@ -923,18 +1194,31 @@
   /* Sample the animation once to find how far the drawing reaches left and down,
      so it can sit flush in the bottom left corner without jumping. */
   Sketch.prototype.measure = function () {
-    var minX = Infinity, maxY = -Infinity, maxX = -Infinity, minY = Infinity;
-    for (var k = 0; k < 24; k++) {
+    var minX = Infinity, maxY = -Infinity, maxX = -Infinity, minY = Infinity, all = [];
+    /* a drawing may give its own bounds, "fit": { z, r }, a sphere of radius r centred at
+       height z on the axis (needed when it runs on physics and cannot be sampled ahead) */
+    var fit = this.gen.fit;
+    if (fit) {
+      var v = Object.assign({}, DEF, this.gen.view), cy0 = -fit.z * Math.cos(v.el);
+      this.minX = -fit.r; this.maxY = cy0 + fit.r; this.spanX = this.spanY = 2 * fit.r;
+      this.cx = 0; this.cy = cy0; this.rad = fit.r;
+      return;
+    }
+    for (var k = 0; k < 36; k++) {
       var f = this.frameItems(this.phase + k * 1.3);
       f.items.forEach(function (it) {
         (it.kind === "dot" ? [it.p] : it.pts || []).forEach(function (p) {
-          var q = f.pr(p);
+          var q = f.pr(p); all.push(q);
           if (q[0] < minX) minX = q[0]; if (q[0] > maxX) maxX = q[0];
           if (q[1] < minY) minY = q[1]; if (q[1] > maxY) maxY = q[1];
         });
       });
     }
     this.minX = minX; this.maxY = maxY; this.spanX = maxX - minX || 1; this.spanY = maxY - minY || 1;
+    // the circle around it all, for round boxes
+    var cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, r = 0;
+    all.forEach(function (q) { var d = Math.hypot(q[0] - cx, q[1] - cy); if (d > r) r = d; });
+    this.cx = cx; this.cy = cy; this.rad = r || 1;
   };
   Sketch.prototype.draw = function (now) {
     // time runs at the drawing's own speed and never jumps when the speed changes
@@ -948,6 +1232,10 @@
     var zoom = Math.min((w - 2 * pad) / this.spanX, (h - 2 * pad) / this.spanY) * this.size;
     var ox = pad - this.minX * zoom, oy = h - pad - this.maxY * zoom;
     if (this.center) { ox = (w - this.spanX * zoom) / 2 - this.minX * zoom; oy = (h + this.spanY * zoom) / 2 - this.maxY * zoom; }
+    if (this.round) {   // fill the circle, less a margin of 7% of its width all round
+      var d = Math.min(w, h); zoom = d * 0.43 / this.rad * this.size;
+      ox = w / 2 - this.cx * zoom; oy = h / 2 - this.cy * zoom;
+    }
     function pr(p) { var q = f.pr(p); return [ox + q[0] * zoom, oy + q[1] * zoom]; }
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
@@ -989,7 +1277,7 @@
       ctx.globalAlpha = (it.a === undefined ? 0.92 : it.a) * ink.opacity;
       if (!ctx.globalAlpha) continue;
       if (it.kind === "dot") {
-        var q = pr(it.p); ctx.beginPath(); ctx.arc(q[0], q[1], (it.r || 2) * scale * Math.sqrt(ink.weight), 0, TAU); ctx.fillStyle = col; ctx.fill(); continue;
+        var q = pr(it.p); ctx.beginPath(); ctx.arc(q[0], q[1], (it.r || 2) * scale * Math.sqrt(ink.weight) * (flat ? 0.75 : 1), 0, TAU); ctx.fillStyle = col; ctx.fill(); continue;
       }
       var pts = it.pts; if (!pts || pts.length < 2) continue;
       ctx.beginPath(); var p0 = pr(pts[0]); ctx.moveTo(p0[0], p0[1]);
@@ -1162,7 +1450,10 @@
       renovation: "New floor on old columns (Mazharul)", hotel: "Slab block with a section plane (Golf Hotel)",
       courtyard: "Brick walls around courts (Hasan Residence)", office: "Desks under linear lights (ARI Office)",
       restaurant: "Booths and doodle walls (Gulshan-1)", transport: "Expressway and loop ramp (Transport)",
-      award: "Medal on a ribbon (milestone)", book: "Open book turning a page (Flipbook)"
+      award: "Medal on a ribbon (milestone)", book: "Open book turning a page (Flipbook)",
+      drape: "Mesh draped over a sphere (Grasshopper collection)", bubbles: "Bubble diagram to plan (Target2Plan)",
+      section: "Flyover in section (Space Under Flyover)", screen: "Turning screen panels (Parametric Screening)",
+      cap: "Mortarboard (Graduate Studies)", compass: "Compasses on a sheet (Undergraduate Studies)"
     }
   };
   document.addEventListener("visibilitychange", kick);

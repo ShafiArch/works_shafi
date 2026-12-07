@@ -183,7 +183,7 @@
   }
   /* the timeline circles: a logo from the logos folder, or the drawing (site.json timeline.circle) */
   function circleConf() { return (st.site.timeline || {}).circle || {}; }
-  function logoSrc(it) { return circleConf().content === "drawings" || !window.Timeline ? "" : window.Timeline.logoOf(it, st.logos); }
+  function logoSrc(it) { return !window.Timeline ? "" : circleConf().content === "drawings" ? it.logo || "" : window.Timeline.logoOf(it, st.logos); }
   function circleMark(it) {
     var src = logoSrc(it);
     if (!src) return '<canvas class="tl-canvas" data-art="' + attr(it.art) + '"></canvas>';

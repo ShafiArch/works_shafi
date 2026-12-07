@@ -506,13 +506,15 @@ a.ct-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px;
 .tl-stem { display: block; width: 0; height: var(--drop); margin-left: calc(var(--size) / 2 - 0.75px); border-left: 1.5px dashed var(--tl-color, var(--accent)); opacity: var(--tl-line, 1); }
 .tl-dot { position: relative; display: block; flex: none; width: var(--size); height: var(--size); border-radius: 50%; overflow: hidden; background: var(--tl-fill, var(--accent)); container-type: inline-size; transition: transform 0.35s var(--ease); }
 .tl-look.is-outline .tl-dot { box-shadow: inset 0 0 0 1.5px var(--tl-color); }
-/* a small line drawing in the middle of the circle (outlines only; size, x and y from the Cover animation tool) */
+/* an animated line drawing that fills the circle, less a small margin (outlines only, one ink,
+   no colour; size, x and y from the Cover animation tool) */
 .tl-canvas {
-  position: absolute; left: 50%; top: 50%; width: calc(68% * var(--art-size, 1)); height: calc(68% * var(--art-size, 1));
+  position: absolute; left: 50%; top: 50%; width: calc(100% * var(--art-size, 1)); height: calc(100% * var(--art-size, 1));
   transform: translate(-50%, -50%) translate(calc(var(--art-x, 0) * 1cqw), calc(var(--art-y, 0) * 1cqw));
-  --cover-ink: var(--tl-mark, var(--bg)); --cover-accent: var(--tl-mark, var(--bg)); --cover-paper: var(--tl-fill, var(--accent)); --cover-center: 1; --cover-line: 1; --cover-art-scale: 1;
+  --cover-ink: var(--tl-mark, var(--bg)); --cover-accent: var(--tl-mark, var(--bg)); --cover-paper: var(--tl-fill, var(--accent)); --cover-center: 1; --cover-line: 1; --cover-round: 1; --cover-art-scale: 1;
 }
-.tl-look.is-outline .tl-canvas { --cover-paper: var(--bg); }
+/* in a ring the drawing is in the page ink, like the Grasshopper collection's previews */
+.tl-look.is-outline .tl-canvas { --cover-paper: var(--bg); --cover-ink: var(--ink); --cover-accent: var(--ink); }
 /* a logo from the logos folder: a stencil in the mark colour, or the file as it is */
 .tl-logo {
   position: absolute; left: 50%; top: 50%; width: calc(68% * var(--art-size, 1)); height: calc(68% * var(--art-size, 1));
