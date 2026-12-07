@@ -1231,10 +1231,24 @@
   };
   Sketch.prototype.resize = function () {
     // offset sizes ignore the 3D turn of the book, so a closed book still measures true
-    var w = this.canvas.offsetWidth || 1, h = this.canvas.offsetHeight || 1, dpr = Math.min(2, window.devicePixelRatio || 1);
+    var w = this.canvas.offsetWidth || 1, h = this.canvas.offsetHeight || 1, real = window.devicePixelRatio || 1;
+    // sharpness: a whole number of canvas pixels per screen pixel. On a screen scaled to 125% or 150%
+    // (or a zoomed page) the canvas is drawn at the next whole step up, so the browser never has to
+    // stretch it by a fraction, which blurs fine lines.
+    var dpr = Math.min(3, Math.ceil(real - 0.01));
+    if (this.round) this.snap(real);
     if (w === this.w && h === this.h && dpr === this.dpr) return;
     this.w = w; this.h = h; this.dpr = dpr;
     this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr);
+  };
+  /* A circle's canvas can land on half a screen pixel (the timeline is centred in the page), which
+     smears every line. Nudge it onto the pixel grid. */
+  Sketch.prototype.snap = function (real) {
+    var c = this.canvas;
+    c.style.translate = "";
+    var r = c.getBoundingClientRect();
+    var dx = Math.round(r.left * real) / real - r.left, dy = Math.round((r.top + window.scrollY) * real) / real - (r.top + window.scrollY);
+    if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) c.style.translate = dx.toFixed(3) + "px " + dy.toFixed(3) + "px";
   };
   /* Items for time t, projected in drawing units (origin at 0,0, before zoom). */
   Sketch.prototype.frameItems = function (t) {
@@ -1293,7 +1307,10 @@
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
     ctx.lineCap = "round"; ctx.lineJoin = "round";
-    var scale = clamp(w / 260, this.line ? 0.6 : 0.8, 1.6), flat = this.line;
+    var scale = clamp(w / 260, 0.8, 1.6), flat = this.line;
+    // in the timeline circles lines keep close to a full pixel, as on the Grasshopper collection:
+    // thinner than that and they turn grey and soft
+    if (this.round) scale = clamp(w / 110, 0.85, 1.1);
     /* solid faces first, farthest first (painter's order), ground layers before the rest */
     var faces = items.filter(function (it) { return it.kind === "face"; });
     if (faces.length) {
