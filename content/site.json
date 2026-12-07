@@ -481,7 +481,7 @@
         "id": "simulation-workflows",
         "work": "simulation-workflows",
         "year": "2018-24",
-        "size": "m",
+        "size": "xl",
         "drop": 40
       },
       {
@@ -502,8 +502,8 @@
           "sundar-bari",
           "ida-interior"
         ],
-        "size": "xl",
-        "drop": 100,
+        "size": "m",
+        "drop": 210,
         "page": {
           "items": {
             "lego-city": {
@@ -543,7 +543,7 @@
         ],
         "art": "book",
         "url": "https://shafiarch.github.io/works_flipbook/",
-        "size": "s",
+        "size": "xl",
         "drop": 300
       }
     ],
