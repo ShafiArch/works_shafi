@@ -7,7 +7,8 @@
      handloom, roofing, gallery, loft, sentience, residence, renovation, hotel,
      courtyard, office, restaurant, transport, award     (portfolio projects added November 2026)
      book                                                (the Flipbook, the portfolio as a book)
-     drape, bubbles, section, screen, cap, compass       (made for the timeline circles, December 2026)
+     drape, bubbles, section, screen, cap, compass,
+     glasshouse                                          (made for the timeline circles, December 2026)
    The same drawings appear on the book covers, the contents cards and the timeline
    circles; each place sets its own colours with --cover-ink, --cover-accent and
    --cover-paper on the canvas. Add a new drawing by adding an entry to ART below. */
@@ -1139,6 +1140,30 @@
     }
   };
 
+  /* Kybele, kept minimal for the small circles: a glasshouse frame, three plants, and
+     daylight coming down through the roof */
+  ART.glasshouse = {
+    view: { el: 0.36, spin: 0.09, az: -0.6 },
+    step: function (t) {
+      var out = [], w = 0.62, len = 0.95, e = 0.62, r = 1.0, k;
+      [-len, 0, len].forEach(function (y, i) {
+        out.push(L([[-w, y, 0], [-w, y, e], [0, y, r], [w, y, e], [w, y, 0]], { w: i === 1 ? 0.9 : 1.3, a: i === 1 ? 0.55 : 0.92 }));
+      });
+      [[-w, 0], [w, 0], [-w, e], [w, e], [0, r]].forEach(function (p, i) { out.push(L([[p[0], -len, p[1]], [p[0], len, p[1]]], { w: i < 2 ? 1.3 : 1 })); });
+      out.push(L([[-w, -len, 0], [w, -len, 0]], { w: 1.3 })); out.push(L([[-w, len, 0], [w, len, 0]], { w: 1.3 }));
+      for (k = -1; k <= 1; k++) {                       // plants: a stem and two leaves, swaying a little
+        var y = k * 0.6, sw = 0.03 * Math.sin(t * 1.3 + k * 2), h = 0.34 + 0.03 * Math.sin(t * 0.7 + k);
+        out.push(L([[0, y, 0], [sw, y, h]], { w: 1.2 }));
+        out.push(L([[sw * 0.5, y, h * 0.5], [-0.16, y, h * 0.78]], { w: 1 })); out.push(L([[sw * 0.6, y, h * 0.62], [0.16, y, h * 0.92]], { w: 1 }));
+      }
+      for (k = -1; k <= 1; k++) {                       // light through the roof
+        var y2 = k * 0.6 + 0.06, ph = frac(t * 0.12 + k * 0.33);
+        out.push(L([[0.36, y2, 1.12], [0.1, y2, 0.48]], { c: "accent", w: 0.9, a: 0.25 + 0.55 * Math.sin(Math.PI * ph), dash: [0.07, 0.06], dashOff: -t * 0.14 }));
+      }
+      return out;
+    }
+  };
+
   var DEF = { az: -0.65, el: 0.5, spin: 0.08, zoom: 0.4, yc: 0.55 };
   var sketches = [], raf = null;
 
@@ -1453,7 +1478,7 @@
       award: "Medal on a ribbon (milestone)", book: "Open book turning a page (Flipbook)",
       drape: "Mesh draped over a sphere (Grasshopper collection)", bubbles: "Bubble diagram to plan (Target2Plan)",
       section: "Flyover in section (Space Under Flyover)", screen: "Turning screen panels (Parametric Screening)",
-      cap: "Mortarboard (Graduate Studies)", compass: "Compasses on a sheet (Undergraduate Studies)"
+      glasshouse: "Glasshouse, minimal (Kybele)", cap: "Mortarboard (Graduate Studies)", compass: "Compasses on a sheet (Undergraduate Studies)"
     }
   };
   document.addEventListener("visibilitychange", kick);
