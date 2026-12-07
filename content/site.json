@@ -549,7 +549,7 @@
     ],
     "circle": {
       "style": "fill",
-      "color": "#363636",
+      "color": "#5c5c5c",
       "content": "drawings",
       "logoColors": "auto"
     },
