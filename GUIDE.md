@@ -230,7 +230,7 @@ Each theme is one file in `themes/`. They define the same tokens (`--bg`, `--ink
 ## 14. Publish and preview
 
 * **Pages:** in the repository, Settings, Pages, Source "Deploy from a branch", branch `main`, folder `/ (root)`. The site appears at https://shafiarch.github.io/works_shafi/ a minute or two after each commit.
-* **Cache rule:** the pages load the scripts and styles with `?v=31`. When you change a `.js` or `.css` file, raise that number in all seven pages (`index.html`, `project.html`, `manage.html`, `layout.html`, `covers.html`, `book.html`, `texts.html`) so visitors get the new file. JSON content is never cached, so content edits need nothing extra.
+* **Cache rule:** the pages load the scripts and styles with `?v=32`. When you change a `.js` or `.css` file, raise that number in all seven pages (`index.html`, `project.html`, `manage.html`, `layout.html`, `covers.html`, `book.html`, `texts.html`) so visitors get the new file. JSON content is never cached, so content edits need nothing extra.
 * **Local preview:** the pages read JSON, which browsers block from a file opened directly. In the repository folder run `python -m http.server 8000` and open http://localhost:8000. Opened this way, the tools read the local files instead of GitHub.
 
 ## 15. Writing
@@ -242,7 +242,7 @@ No em dashes or en dashes anywhere; use commas, semicolons, parentheses or perio
 The circles on the front page, in All projects and on the Graduate Studies and Undergraduate Studies pages now show small animated line drawings, in black ink only, like the previews of the Grasshopper collection. Each one fills its circle and keeps a small margin from the ring.
 
 * **Which drawing a project shows:** layout editor, Timeline, pick the item (or a project in All projects or in a group), *Drawing*.
-* **New drawings:** Mesh draped over a sphere (Grasshopper collection), Bubble diagram to plan (Target2Plan), Flyover in section (Space Under Flyover), Turning screen panels (Parametric Screening), Glasshouse, minimal (Kybele), Mortarboard (Graduate Studies), Compasses on a sheet (Undergraduate Studies).
+* **New drawings:** Mesh draped over a sphere (Grasshopper collection), Bubble diagram to plan (Target2Plan), Flyover in section (Space Under Flyover), Turning screen panels (Parametric Screening), Glasshouse, minimal (Kybele), Folded panels, light (Fabrication Works), Mortarboard (Graduate Studies), Compasses on a sheet (Undergraduate Studies).
 * **Size, position, speed and line thickness:** Cover animation tool, Timeline. *All* sets every circle; a single item can have its own values. Size 1 fills the circle.
 * **Your own logo in one circle** (a university mark, for example): upload the file to the `logos` folder, then in the layout editor pick the item and choose that file under *Logo*. A logo chosen this way shows instead of the drawing, for that circle only.
 * **Back to logos everywhere:** layout editor, Timeline, *Circles and lines*, *Inside the circles: Logos*.

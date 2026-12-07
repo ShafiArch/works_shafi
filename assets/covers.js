@@ -8,7 +8,7 @@
      courtyard, office, restaurant, transport, award     (portfolio projects added November 2026)
      book                                                (the Flipbook, the portfolio as a book)
      drape, bubbles, section, screen, cap, compass,
-     glasshouse                                          (made for the timeline circles, December 2026)
+     glasshouse, lattice                                 (made for the timeline circles, December 2026)
    The same drawings appear on the book covers, the contents cards and the timeline
    circles; each place sets its own colours with --cover-ink, --cover-accent and
    --cover-paper on the canvas. Add a new drawing by adding an entry to ART below. */
@@ -1164,6 +1164,34 @@
     }
   };
 
+  /* Fabrication Works, kept light for the small circles: the triangulated screen as a few
+     folded panels in single lines, one panel at a time marked as it is cut */
+  ART.lattice = {
+    view: { el: 0.3, spin: 0, az: -0.55 },
+    init: function (s) {
+      var R = rng(5), nodes = [], cols = 2, rows = 3, edges = {}, tris = [];
+      for (var j = 0; j <= rows; j++) for (var i = 0; i <= cols; i++)
+        nodes.push([lerp(-0.5, 0.5, i / cols) + (i && i < cols ? (R() - 0.5) * 0.16 : 0) + (j % 2 ? 0.08 : 0), 0, 0.14 + j / rows * 1.4 + (j && j < rows ? (R() - 0.5) * 0.1 : 0)]);
+      for (j = 0; j < rows; j++) for (i = 0; i < cols; i++) {
+        var a = j * (cols + 1) + i, b = a + 1, c = a + cols + 1, d = c + 1;
+        if ((i + j) % 2) { tris.push([a, b, d]); tris.push([a, d, c]); } else { tris.push([a, b, c]); tris.push([b, d, c]); }
+      }
+      tris.forEach(function (tr) { for (var k = 0; k < 3; k++) { var p = tr[k], q = tr[(k + 1) % 3]; edges[Math.min(p, q) + "-" + Math.max(p, q)] = [p, q]; } });
+      s.nodes = nodes; s.tris = tris; s.edges = Object.keys(edges).map(function (k) { return edges[k]; });
+    },
+    step: function (t, s) {
+      var out = [];
+      var N = s.nodes.map(function (p) { return [p[0], 0.2 * Math.sin(p[0] * 2.6 + p[2] * 1.5), p[2]]; });
+      out.push(L([[-0.62, -0.26, 0], [0.62, -0.26, 0], [0.62, 0.26, 0], [-0.62, 0.26, 0]], { closed: true, a: 0.45 }));
+      s.edges.forEach(function (e) { out.push(L([N[e[0]], N[e[1]]], { w: 1 })); });
+      var u = t / 1.6, tr = s.tris[Math.floor(u) % s.tris.length], f = frac(u);
+      var a = N[tr[0]], b = N[tr[1]], c = N[tr[2]], m = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
+      function sh(p) { return [lerp(p[0], m[0], 0.3), lerp(p[1], m[1], 0.3), lerp(p[2], m[2], 0.3)]; }
+      out.push(L(part([sh(a), sh(b), sh(c)], smooth(f / 0.6), true), { c: "accent", w: 1, a: 0.92 * (1 - smooth((f - 0.82) / 0.18)) }));
+      return { items: out, az: 0.35 * Math.sin(t * 0.25) };
+    }
+  };
+
   var DEF = { az: -0.65, el: 0.5, spin: 0.08, zoom: 0.4, yc: 0.55 };
   var sketches = [], raf = null;
 
@@ -1478,7 +1506,7 @@
       award: "Medal on a ribbon (milestone)", book: "Open book turning a page (Flipbook)",
       drape: "Mesh draped over a sphere (Grasshopper collection)", bubbles: "Bubble diagram to plan (Target2Plan)",
       section: "Flyover in section (Space Under Flyover)", screen: "Turning screen panels (Parametric Screening)",
-      glasshouse: "Glasshouse, minimal (Kybele)", cap: "Mortarboard (Graduate Studies)", compass: "Compasses on a sheet (Undergraduate Studies)"
+      glasshouse: "Glasshouse, minimal (Kybele)", lattice: "Folded panels, light (Fabrication Works)", cap: "Mortarboard (Graduate Studies)", compass: "Compasses on a sheet (Undergraduate Studies)"
     }
   };
   document.addEventListener("visibilitychange", kick);
