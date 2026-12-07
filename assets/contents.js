@@ -15,7 +15,6 @@
 (function () {
   "use strict";
   var S = window.Site, esc = S.esc;
-  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function external(it) { return it.kind === "link" && it.open === "tab" ? S.linkAttrs(it.href) : ""; }
 
@@ -90,7 +89,7 @@
       var cs = S.coverStyle(site, cards[i].id, "contents");
       S.applyCoverBox(c, cs);
       window.Covers.mount(c, window.Covers.has(c.dataset.art) ? c.dataset.art : "web", i, cs);
-      if (!reduced) window.Covers.activate(c);
+      window.Covers.activate(c);
     });
     var rz;
     function onResize() { clearTimeout(rz); rz = setTimeout(function () { window.Covers.refresh(); }, 80); }

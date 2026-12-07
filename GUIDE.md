@@ -230,7 +230,7 @@ Each theme is one file in `themes/`. They define the same tokens (`--bg`, `--ink
 ## 14. Publish and preview
 
 * **Pages:** in the repository, Settings, Pages, Source "Deploy from a branch", branch `main`, folder `/ (root)`. The site appears at https://shafiarch.github.io/works_shafi/ a minute or two after each commit.
-* **Cache rule:** the pages load the scripts and styles with `?v=29`. When you change a `.js` or `.css` file, raise that number in all seven pages (`index.html`, `project.html`, `manage.html`, `layout.html`, `covers.html`, `book.html`, `texts.html`) so visitors get the new file. JSON content is never cached, so content edits need nothing extra.
+* **Cache rule:** the pages load the scripts and styles with `?v=30`. When you change a `.js` or `.css` file, raise that number in all seven pages (`index.html`, `project.html`, `manage.html`, `layout.html`, `covers.html`, `book.html`, `texts.html`) so visitors get the new file. JSON content is never cached, so content edits need nothing extra.
 * **Local preview:** the pages read JSON, which browsers block from a file opened directly. In the repository folder run `python -m http.server 8000` and open http://localhost:8000. Opened this way, the tools read the local files instead of GitHub.
 
 ## 15. Writing

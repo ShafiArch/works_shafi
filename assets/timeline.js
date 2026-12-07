@@ -49,7 +49,6 @@
 (function () {
   "use strict";
   var S = window.Site, esc = S.esc;
-  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var SIZES = { xs: 44, s: 58, m: 82, l: 108, xl: 136 };
   var DROPS = { short: 16, medium: 64, long: 128 };
   var AUTO = [18, 96, 46, 128, 30, 74, 110, 56];      // the stagger, in px on a wide screen
@@ -304,7 +303,8 @@
         if (m.tagName === "CANVAS" && window.Covers) { window.Covers.mount(m, window.Covers.has(m.dataset.art) ? m.dataset.art : "web", +el.dataset.i, cs); canvases.push(m); }
       });
       if (!window.Covers || !canvases.length) return;
-      if (reduced) return;
+      // the drawings always move, whatever the computer's reduced motion setting (as on the
+      // Grasshopper collection: with it honoured, the owner's desktop showed still or empty circles)
       // only the drawings on screen move
       if ("IntersectionObserver" in window) {
         io = new IntersectionObserver(function (es) {
