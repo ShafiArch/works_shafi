@@ -170,7 +170,7 @@
   }
   function markStyles() {
     var live = S.liveFront(st.site);
-    $$("[data-style]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.style === st.style)); b.classList.toggle("is-live", b.dataset.style === live); });
+    $$("[data-style]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.style === st.style)); b.classList.toggle("is-live", b.dataset.style === live); b.hidden = b.dataset.style !== live && b.dataset.style !== st.style; });
   }
 
   /* ---------- stage: every drawing of the chosen style, live ---------- */

@@ -214,6 +214,8 @@
       var m = b.dataset.mode;
       b.setAttribute("aria-pressed", String(st.mode === m || (st.mode === "front" && st.front === m)));
       b.classList.toggle("is-live", m === live);
+      // a style that is not the front page shows in the bar only while it is being arranged
+      b.hidden = m !== "project" && m !== live && !(st.mode === "front" && st.front === m);
     });
     $("[data-pick-wrap]").hidden = st.mode !== "project";
     $("[data-devices]").hidden = st.mode === "home";
@@ -235,13 +237,10 @@
     home.hidden = false;
     home.innerHTML = '<div class="l-home-in">' +
       '<h1>What would you like to arrange?</h1>' +
-      '<p class="m-muted">The front page can take one of three styles. Each keeps its own arrangement, so you can switch between them at any time. The one marked <em>Front page now</em> is what visitors see' + (live !== S.liveFront(st.site) ? " once you upload your changes" : "") + ".</p>" +
-      '<div class="l-styles">' + ["shelf", "contents", "timeline"].map(function (m) {
-        return '<button type="button" class="l-style' + (m === live ? " is-live" : "") + '" data-go="' + m + '">' +
-          '<span class="l-style-pic l-big-' + m + '" aria-hidden="true">' + bigPic(m) + "</span>" +
-          '<strong>' + S.FRONT_NAMES[m] + "</strong><span>" + STYLE_TEXT[m] + "</span>" +
-          (m === live ? '<em class="l-badge">Front page now</em>' : '<em class="l-badge is-off">Arrange it</em>') + "</button>";
-      }).join("") + "</div>" +
+      '<p class="m-muted">The front page' + (live !== S.liveFront(st.site) ? ", once you upload your changes," : "") + " is the " + S.FRONT_NAMES[live].toLowerCase() + ". The project pages are below.</p>" +
+      '<div class="l-styles">' + styleBtn(live, live) + "</div>" +
+      '<details class="l-others"><summary>Other front styles</summary><p class="m-muted">The front page can take one of three styles. Each keeps its own arrangement, so you can switch at any time: open one and choose <em>Make this the front page</em>.</p>' +
+      '<div class="l-styles">' + ["shelf", "contents", "timeline"].filter(function (m) { return m !== live; }).map(function (m) { return styleBtn(m, live); }).join("") + "</div></details>" +
       '<h2 class="m-h2">Project pages</h2><p class="m-muted">The header and the blocks of each project page, on the 12 column grid.</p>' +
       '<div class="l-projects">' + st.slugs.map(function (s) {
         var p = st.draft[s] || {};
@@ -251,6 +250,12 @@
     $$("[data-go]", home).forEach(function (b) { b.onclick = function () { openFront(b.dataset.go); }; });
     $$("[data-open]", home).forEach(function (b) { b.onclick = function () { openProject(b.dataset.open); }; });
     markModes(); status();
+  }
+  function styleBtn(m, live) {
+    return '<button type="button" class="l-style' + (m === live ? " is-live" : "") + '" data-go="' + m + '">' +
+      '<span class="l-style-pic l-big-' + m + '" aria-hidden="true">' + bigPic(m) + "</span>" +
+      '<strong>' + S.FRONT_NAMES[m] + "</strong><span>" + STYLE_TEXT[m] + "</span>" +
+      (m === live ? '<em class="l-badge">Front page now</em>' : '<em class="l-badge is-off">Arrange it</em>') + "</button>";
   }
   function bigPic(m) {
     if (m === "shelf") return "<i></i><i></i><i></i><i></i><i></i><i></i>";

@@ -284,13 +284,21 @@
     $$("[data-tab]").forEach(function (b) { b.setAttribute("aria-current", b.dataset.tab === st.tab ? "page" : "false"); });
     var main = $("[data-main]");
     ({ works: renderWorks, front: renderFront, topbar: renderTopbar, settings: renderSettings, download: renderDownload })[st.tab](main);
-    status();
+    status(); toAnchor();
   }
   document.addEventListener("click", function (e) {
     var t = e.target.closest("[data-tab], [data-goto]");
     if (!t) return;
+    if (t.tagName === "A") e.preventDefault();   // the top bar's own areas: no reload
     st.tab = t.dataset.tab || t.dataset.goto; render(); window.scrollTo(0, 0);
   });
+  /* Studio and the other tools open a tab directly: manage.html?tab=front, and #ink scrolls to a part of it */
+  var TABS = ["works", "front", "topbar", "settings", "download"], askTab = new URLSearchParams(location.search).get("tab");
+  if (TABS.indexOf(askTab) > -1) st.tab = askTab;
+  function toAnchor() {
+    var el = location.hash && document.getElementById(location.hash.slice(1));
+    if (el) { el.scrollIntoView({ block: "start" }); history.replaceState(null, "", location.pathname + location.search); }
+  }
 
   function typeBadge(t) { return '<span class="m-badge m-badge-' + t + '">' + esc(TYPES[t].label) + "</span>"; }
 
@@ -419,15 +427,7 @@
     var cards = ((s.contents || {}).cards || []).length, tl = timelineItems().length, books = s.carousel.length;
     var counts = { shelf: books + (books === 1 ? " book" : " books"), contents: cards + (cards === 1 ? " card" : " cards"), timeline: tl + (tl === 1 ? " item" : " items") };
     main.innerHTML =
-      '<div class="m-head"><div><h1>Front page</h1><p class="m-muted">The home page takes one of three styles. Each keeps its own arrangement, so you can switch at any time; the change goes live when you upload. To look at a style without changing anything, add <code>?front=shelf</code>, <code>?front=contents</code> or <code>?front=timeline</code> to the address.</p></div></div>' +
-      '<div class="m-front-opts">' + ["shelf", "contents", "timeline"].map(function (m) {
-        return '<div class="m-front-opt' + (m === live ? " is-on" : "") + '">' +
-          '<span class="m-front-pic m-front-' + m + '" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>' +
-          "<strong>" + S.FRONT_NAMES[m] + '</strong><span class="m-front-text">' + STYLE_TEXT[m] + "</span>" +
-          '<span class="m-front-count">' + counts[m] + "</span>" +
-          '<span class="m-front-btns">' + (m === live ? '<span class="m-front-live">Front page now</span>' : '<button type="button" class="m-btn m-small" data-front="' + m + '">Make it the front page</button>') +
-          '<a class="m-btn m-small" href="layout.html?front=' + m + '">Arrange</a><a class="m-btn m-small" href="index.html?front=' + m + '" target="_blank" rel="noopener">Preview the published</a></span></div>';
-      }).join("") + "</div>" +
+      '<div class="m-head"><div><h1>Front page</h1><p class="m-muted">Front page now: <strong>' + S.FRONT_NAMES[live] + "</strong> (" + counts[live] + '). <a href="layout.html?front=' + live + '">Arrange it</a> in the layout editor; the other styles are on its <a href="layout.html">start screen</a>.</p></div></div>' +
       '<h2 class="m-h2">Where each work appears</h2><p class="m-muted">Shelf and All projects can be switched for each work in the Works tab. The timeline\'s front page items and the cards gather works and are set in the layout editor.</p>' +
       '<table class="m-table m-table-left"><thead><tr><th>Work</th><th>Year</th><th>Shelf</th><th>Timeline</th><th>All projects</th><th>Cards</th></tr></thead><tbody>' + works.map(function (e) {
         var it = info(e), c = cardsWith(e);
@@ -445,7 +445,7 @@
   function inkWeight() { var d = ((st.site.covers || {}).timeline || {})["default"] || {}, w = parseFloat((d.ink || {}).weight); return isNaN(w) ? 1 : w; }
   function inkHTML() {
     var c = circleConf(), own = S.isHex(c.ink), w = inkWeight();
-    return '<h2 class="m-h2">Drawings in the circles</h2><p class="m-muted">One line colour and one line weight for every drawing (and logo) in the timeline circles: the front page, All projects and the group pages. A single drawing can still have its own weight in the <a href="covers.html?front=timeline">Cover animation tool</a>.</p>' +
+    return '<h2 class="m-h2" id="ink">Drawings in the circles</h2><p class="m-muted">One line colour and one line weight for every drawing (and logo) in the timeline circles: the front page, All projects and the group pages. A single drawing can still have its own weight in the <a href="covers.html?front=timeline">Cover animation tool</a>.</p>' +
       '<div class="m-ink"><div class="m-ink-form">' +
       field("Line colour", '<div class="m-seg m-ink-seg">' +
         '<label><input type="radio" name="inkMode" value="auto"' + (own ? "" : " checked") + "><span>Automatic</span></label>" +

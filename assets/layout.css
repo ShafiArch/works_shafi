@@ -63,6 +63,11 @@
 .l-modes { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--rule); border-radius: 8px; }
 .l-modes button { position: relative; display: inline-flex; align-items: center; gap: 7px; background: none; border: 0; border-radius: 6px; padding: 5px 10px; font: inherit; font-size: 12.5px; color: var(--ink-2); cursor: pointer; }
 .l-modes button:hover { color: var(--ink); }
+.l-modes button[hidden] { display: none; }
+.l-others { margin: 26px 0 0; }
+.l-others summary { cursor: pointer; font-weight: 600; color: var(--ink-2); }
+.l-others summary:hover { color: var(--ink); }
+.l-others > p { max-width: 70ch; margin: 8px 0 16px; }
 .l-modes button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 .l-live-dot { display: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .l-modes button.is-live .l-live-dot { display: inline-block; }
