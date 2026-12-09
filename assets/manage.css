@@ -12,6 +12,9 @@
 .m-brand span { color: var(--ink-2); }
 .m-brand .m-switch { font-size: 12px; margin-left: 2px; color: var(--ink-2); border-bottom: 1px solid var(--rule); }
 .m-brand .m-switch:hover { color: var(--accent); }
+/* the top bar of every tool: Works (the site), Studio (the tools' home), the tool's name, then the four areas */
+.m-brand .m-home { font-weight: 600; }
+.m-brand .m-switch.is-here { color: var(--ink); border-bottom-color: var(--ink); }
 .m-status { font-size: 13px; color: var(--ink-2); }
 .m-status.has-changes { color: var(--accent); font-weight: 600; }
 .m-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -299,3 +302,26 @@ a.m-btn { display: inline-block; text-decoration: none; }
 .m-pick-stage canvas { display: block; width: 100%; height: auto; border: 1px solid var(--rule); cursor: crosshair; }
 .m-pick-under { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--ink-2); }
 .m-pick-under i { width: 22px; height: 22px; border: 1px solid var(--rule); border-radius: 50%; flex: none; }
+
+/* Studio: the home page of the tools */
+.page-studio .s-main { max-width: 1180px; margin: 0 auto; padding: clamp(28px, 6vh, 64px) var(--gutter) 80px; }
+.s-main h1 { margin: 0; font-size: clamp(26px, 3vw, 38px); font-weight: 700; letter-spacing: -0.02em; }
+.s-main h1 + p { max-width: 70ch; margin: 10px 0 36px; }
+.s-areas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 40px 36px; }
+.s-area { border-top: 2px solid var(--ink); padding-top: 14px; scroll-margin-top: 80px; }
+.s-area:target { border-top-color: var(--accent); }
+.s-area h2 { margin: 0 0 6px; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.s-area > p { margin: 0 0 14px; min-height: 2.9em; font-size: 13.5px; }
+.s-main ul { list-style: none; margin: 0; padding: 0; }
+.s-main li { padding: 11px 0; border-top: 1px solid var(--rule); }
+.s-main li a { display: block; font-weight: 600; }
+.s-main li a:hover { color: var(--accent); }
+.s-main li span { display: block; margin-top: 3px; font-size: 12.5px; color: var(--ink-2); }
+.s-more { margin-top: 56px; border-top: 1px solid var(--rule); padding-top: 14px; }
+.s-more summary { cursor: pointer; font-weight: 600; color: var(--ink-2); }
+.s-more summary:hover { color: var(--ink); }
+.s-more > p { margin: 10px 0 8px; max-width: 70ch; font-size: 13.5px; }
+.s-more ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 36px; }
+@media (max-width: 1100px) { .s-areas { grid-template-columns: repeat(2, minmax(0, 1fr)); } .s-more ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .s-areas, .s-more ul { grid-template-columns: 1fr; } .s-area > p { min-height: 0; } }
+@media (max-width: 760px) { .m-brand { flex-wrap: wrap; row-gap: 4px; } }

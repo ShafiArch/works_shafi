@@ -230,7 +230,7 @@ Each theme is one file in `themes/`. They define the same tokens (`--bg`, `--ink
 ## 14. Publish and preview
 
 * **Pages:** in the repository, Settings, Pages, Source "Deploy from a branch", branch `main`, folder `/ (root)`. The site appears at https://shafiarch.github.io/works_shafi/ a minute or two after each commit.
-* **Cache rule:** the pages load the scripts and styles with `?v=34`. When you change a `.js` or `.css` file, raise that number in all seven pages (`index.html`, `project.html`, `manage.html`, `layout.html`, `covers.html`, `book.html`, `texts.html`) so visitors get the new file. JSON content is never cached, so content edits need nothing extra.
+* **Cache rule:** the pages load the scripts and styles with `?v=35`. When you change a `.js` or `.css` file, raise that number in all eight pages (`studio.html` is the eighth) (`index.html`, `project.html`, `manage.html`, `layout.html`, `covers.html`, `book.html`, `texts.html`) so visitors get the new file. JSON content is never cached, so content edits need nothing extra.
 * **Local preview:** the pages read JSON, which browsers block from a file opened directly. In the repository folder run `python -m http.server 8000` and open http://localhost:8000. Opened this way, the tools read the local files instead of GitHub.
 
 ## 15. Writing
@@ -266,3 +266,18 @@ Both are in the **Site manager** (`manage.html`).
 * *Own colour*: any background. Click the swatch, type a code, or choose one of the project's images and click the colour you want in it. The text turns black or near white by itself, whichever reads better on your colour; the sample above shows it.
 * On a page with fixed colours the Trace / Night / Clay switch is hidden. The rest of the site keeps the visitor's theme.
 * Set already: Space Under Flyover is Night, Handloom is pure white.
+
+## Studio: one start page for the tools (December 2026)
+
+Open **`studio.html`** (https://shafiarch.github.io/works_shafi/studio.html) and bookmark it. It lists everything that changes the site in four areas, each line a link straight to the right place:
+
+* **Projects:** add, edit, reorder or remove a project; change any text; arrange a project page.
+* **Front page:** arrange the timeline; see where each work appears.
+* **Look:** line colour and weight of the drawings, circle style and colour, accent colours, each drawing's size and speed, a page's own colours.
+* **Site:** name, tagline, footer, top bar links, save.
+
+The top bar of every tool now reads the same: *Works* (the site), *Studio* (this start page), the tool's name, then the four areas.
+
+The Bookshelf and Cards styles are folded away while the Timeline is the front page: on the Studio page and on the layout editor's start screen they are under *Other front styles*, and the style buttons in the layout editor and the Cover animation tool show only the Timeline (and a style you have opened). Nothing was removed; choosing another front page style still works from the layout editor's start screen.
+
+The Site manager's *Front page* tab no longer repeats the three style cards. It says which style is live, links to arrange it, and keeps the table of where each work appears and the line settings.
