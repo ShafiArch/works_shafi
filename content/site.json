@@ -551,7 +551,8 @@
       "style": "fill",
       "color": "#212121",
       "content": "drawings",
-      "logoColors": "auto"
+      "logoColors": "auto",
+      "ink": "#828282"
     },
     "spacing": 155
   },
