@@ -200,7 +200,7 @@
     stage.innerHTML =
       '<p class="c-hint">Every drawing on the ' + where + ', animating as on the site. Click one to give it its own settings, or choose <strong>All</strong> on the left to change the default of this style. Use the theme buttons above to check each theme.</p>' +
       (st.style === "timeline" && Object.keys(st.logos).length && circleConf().content !== "drawings" ? '<p class="c-hint">The circles show logos from the <code>logos</code> folder; for them only size and position apply. Speed and lines are for the animated drawings.</p>' : "") +
-      '<div class="c-grid c-grid-' + st.style + (st.style === "timeline" ? " tl-look" + (circleConf().style === "outline" ? " is-outline" : "") : "") + '"' + (st.style === "timeline" && S.isHex(circleConf().color) ? ' style="--tl-color:' + circleConf().color + '"' : "") + ">" +
+      '<div class="c-grid c-grid-' + st.style + (st.style === "timeline" ? " tl-look" + (circleConf().style === "outline" ? " is-outline" : "") : "") + '"' + (st.style === "timeline" && (S.isHex(circleConf().color) || S.isHex(circleConf().ink)) ? ' style="' + (S.isHex(circleConf().color) ? "--tl-color:" + circleConf().color + ";" : "") + (S.isHex(circleConf().ink) ? "--tl-ink:" + circleConf().ink : "") + '"' : "") + ">" +
       (sel ? '<div class="c-card is-big" data-id="' + attr(sel.id) + '">' + figHTML(sel, true) + '<div class="c-big-info"><strong>' + esc(sel.title) + "</strong>Drawing: " + esc(sel.art) + ". The selected drawing at a large size; the grid below shows the size on the site.</div></div>" : "") +
       (items.length ? items.map(function (it) {
         return '<button type="button" class="c-card' + (it.id === selId ? " is-sel" : "") + '" data-id="' + attr(it.id) + '">' + figHTML(it) +

@@ -384,6 +384,8 @@ button { font: inherit; color: inherit; }
 .lightbox.is-full .lb-hint { display: none; }
 
 /* theme switch in the header */
+/* a page with its own look keeps it: no theme switch there */
+.has-look .theme-switch { display: none; }
 .theme-switch { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--rule); border-radius: 999px; font-size: 12px; }
 .theme-switch button {
   background: none; border: 0; border-radius: 999px; padding: 3px 11px; cursor: pointer;
@@ -511,15 +513,15 @@ a.ct-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px;
 .tl-canvas {
   position: absolute; left: 50%; top: 50%; width: calc(100% * var(--art-size, 1)); height: calc(100% * var(--art-size, 1));
   transform: translate(-50%, -50%) translate(calc(var(--art-x, 0) * 1cqw), calc(var(--art-y, 0) * 1cqw));
-  --cover-ink: var(--tl-mark, var(--bg)); --cover-accent: var(--tl-mark, var(--bg)); --cover-paper: var(--tl-fill, var(--accent)); --cover-center: 1; --cover-line: 1; --cover-round: 1; --cover-art-scale: 1;
+  --cover-ink: var(--tl-ink, var(--tl-mark, var(--bg))); --cover-accent: var(--tl-ink, var(--tl-mark, var(--bg))); --cover-paper: var(--tl-fill, var(--accent)); --cover-center: 1; --cover-line: 1; --cover-round: 1; --cover-art-scale: 1;
 }
 /* in a ring the drawing is in the page ink, like the Grasshopper collection's previews */
-.tl-look.is-outline .tl-canvas { --cover-paper: var(--bg); --cover-ink: var(--ink); --cover-accent: var(--ink); }
+.tl-look.is-outline .tl-canvas { --cover-paper: var(--bg); --cover-ink: var(--tl-ink, var(--ink)); --cover-accent: var(--tl-ink, var(--ink)); }
 /* a logo from the logos folder: a stencil in the mark colour, or the file as it is */
 .tl-logo {
   position: absolute; left: 50%; top: 50%; width: calc(68% * var(--art-size, 1)); height: calc(68% * var(--art-size, 1));
   transform: translate(-50%, -50%) translate(calc(var(--art-x, 0) * 1cqw), calc(var(--art-y, 0) * 1cqw));
-  background: var(--tl-mark, var(--bg));
+  background: var(--tl-ink, var(--tl-mark, var(--bg)));
   -webkit-mask-position: center; mask-position: center; -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
 }
 img.tl-logo.is-original { background: none; object-fit: contain; }

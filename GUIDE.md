@@ -230,7 +230,7 @@ Each theme is one file in `themes/`. They define the same tokens (`--bg`, `--ink
 ## 14. Publish and preview
 
 * **Pages:** in the repository, Settings, Pages, Source "Deploy from a branch", branch `main`, folder `/ (root)`. The site appears at https://shafiarch.github.io/works_shafi/ a minute or two after each commit.
-* **Cache rule:** the pages load the scripts and styles with `?v=33`. When you change a `.js` or `.css` file, raise that number in all seven pages (`index.html`, `project.html`, `manage.html`, `layout.html`, `covers.html`, `book.html`, `texts.html`) so visitors get the new file. JSON content is never cached, so content edits need nothing extra.
+* **Cache rule:** the pages load the scripts and styles with `?v=34`. When you change a `.js` or `.css` file, raise that number in all seven pages (`index.html`, `project.html`, `manage.html`, `layout.html`, `covers.html`, `book.html`, `texts.html`) so visitors get the new file. JSON content is never cached, so content edits need nothing extra.
 * **Local preview:** the pages read JSON, which browsers block from a file opened directly. In the repository folder run `python -m http.server 8000` and open http://localhost:8000. Opened this way, the tools read the local files instead of GitHub.
 
 ## 15. Writing
@@ -246,3 +246,23 @@ The circles on the front page, in All projects and on the Graduate Studies and U
 * **Size, position, speed and line thickness:** Cover animation tool, Timeline. *All* sets every circle; a single item can have its own values. Size 1 fills the circle.
 * **Your own logo in one circle** (a university mark, for example): upload the file to the `logos` folder, then in the layout editor pick the item and choose that file under *Logo*. A logo chosen this way shows instead of the drawing, for that circle only.
 * **Back to logos everywhere:** layout editor, Timeline, *Circles and lines*, *Inside the circles: Logos*.
+
+## Line colour and weight of the circle drawings, and a page's own colours (December 2026)
+
+Both are in the **Site manager** (`manage.html`).
+
+**Line colour and weight of every circle drawing.** *Front page* tab, at the bottom, *Drawings in the circles*.
+
+* *Line colour*: *Automatic* (black on light pages, light on Night, right in every theme) or *Own colour* (click the swatch, or type a code such as #1f3fc4). An own colour stays the same in every theme.
+* *Line weight*: the slider, 0.3 (hairline) to 3 (heavy). 1 is the weight as drawn.
+* The four circles beside it show the result at once. Then *Save*, as for any change.
+* One drawing can still be thinner or heavier than the rest: Cover animation tool, Timeline, pick the item.
+
+**A project page with its own colours.** *Works* tab, *Edit* on a project, *Page colours*.
+
+* *As the site*: the page follows the theme the visitor chose (how every page worked until now).
+* *Trace*, *Night*, *Clay*: that theme, fixed for this page.
+* *Pure white*: a white page with black text.
+* *Own colour*: any background. Click the swatch, type a code, or choose one of the project's images and click the colour you want in it. The text turns black or near white by itself, whichever reads better on your colour; the sample above shows it.
+* On a page with fixed colours the Trace / Night / Clay switch is hidden. The rest of the site keeps the visitor's theme.
+* Set already: Space Under Flyover is Night, Handloom is pure white.

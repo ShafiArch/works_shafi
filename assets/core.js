@@ -131,6 +131,43 @@
   }
   window.addEventListener("site-theme", function () { applyAccent(); });
 
+  /* A project page's own look: project.json "look" is { "theme": "night" } (one of the themes,
+     fixed for that page) or { "bg": "#2f7f86" } (its own background colour; the text turns black
+     or near white, whichever reads better on it). The theme switch is hidden on such a page and
+     the visitor's own choice is left alone for the rest of the site. */
+  var LOOK_VARS = ["--bg", "--ink", "--ink-2", "--rule", "--img-blend", "color-scheme"];
+  function rgbOf(hex) { return [1, 3, 5].map(function (i) { return parseInt(hex.substr(i, 2), 16); }); }
+  function hexOf(c) { return "#" + c.map(function (v) { return ("0" + Math.round(Math.max(0, Math.min(255, v))).toString(16)).slice(-2); }).join(""); }
+  function luminance(hex) {
+    var c = rgbOf(hex).map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+  function lookColors(bg) {
+    var dark = luminance(bg) < 0.179, ink = dark ? "#f4f3ee" : "#000000", a = rgbOf(ink), b = rgbOf(bg);
+    return { dark: dark, bg: bg.toLowerCase(), ink: ink,
+      ink2: hexOf(a.map(function (v, i) { return v * 0.62 + b[i] * 0.38; })),
+      rule: "rgba(" + a.join(", ") + ", " + (dark ? 0.2 : 0.16) + ")" };
+  }
+  function lookOf(p) {
+    var l = p && p.look, T = window.SITE_THEMES;
+    if (!l) return null;
+    if (l.theme && T && T.THEMES[l.theme]) return { theme: l.theme };
+    if (isHex(l.bg)) return { bg: l.bg.toLowerCase() };
+    return null;
+  }
+  function applyLook(look) {
+    var T = window.SITE_THEMES, root = document.documentElement, st = root.style;
+    look = lookOf({ look: look });
+    LOOK_VARS.forEach(function (k) { st.removeProperty(k); });
+    root.classList.toggle("has-look", !!look);
+    if (!look || !T) return;
+    if (look.theme) { T.fix(look.theme); return; }
+    var c = lookColors(look.bg);
+    T.fix(c.dark ? "night" : T.DEFAULT);
+    st.setProperty("--bg", c.bg); st.setProperty("--ink", c.ink); st.setProperty("--ink-2", c.ink2); st.setProperty("--rule", c.rule);
+    st.setProperty("--img-blend", c.dark ? "normal" : "multiply"); st.setProperty("color-scheme", c.dark ? "dark" : "light");
+  }
+
   /* The editor pages (page-layout) fill the window and scroll only inside their panels.
      If anything scrolls such a page anyway, put it back, so the top bar is never lost. */
   window.addEventListener("scroll", function () {
@@ -303,6 +340,6 @@
     abs: abs, esc: esc, md: md, inline: inline, pad: pad, renderChrome: renderChrome,
     typeCover: typeCover, BOOK: BOOK, bookValues: bookValues, applyBook: applyBook, coverStyle: coverStyle, applyCoverBox: applyCoverBox, linkAttrs: linkAttrs, isURL: isURL,
     FRONTS: FRONTS, FRONT_NAMES: FRONT_NAMES, frontStyle: frontStyle, liveFront: liveFront, PLACES: PLACES,
-    webCopies: webCopies, backLabel: backLabel, applyAccent: applyAccent, isHex: isHex, logos: logos
+    webCopies: webCopies, backLabel: backLabel, applyAccent: applyAccent, isHex: isHex, logos: logos, applyLook: applyLook, lookOf: lookOf, lookColors: lookColors
   };
 })();

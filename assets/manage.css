@@ -275,3 +275,27 @@ a.m-btn { display: inline-block; text-decoration: none; }
 .m-chip span { display: inline-block; padding: 5px 10px; border: 1px solid var(--rule); border-radius: 999px; font-size: 12px; color: var(--ink-2); }
 .m-chip.is-on span { border-color: var(--ink); color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, var(--bg)); }
 .m-chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Front page tab: line colour and weight of the drawings in the timeline circles */
+.m-ink { display: grid; grid-template-columns: minmax(260px, 420px) 1fr; gap: 36px; align-items: center; margin-top: 14px; }
+.m-ink-prev { display: flex; flex-wrap: wrap; align-items: center; gap: 22px; }
+.m-ink-seg { margin-bottom: 10px; }
+.m-color { display: flex; align-items: center; gap: 10px; }
+.m-field .m-color input[type="color"], .m-color input[type="color"] { flex: none; width: 44px !important; height: 34px; padding: 2px; border: 1px solid var(--rule); border-radius: 6px; background: none; cursor: pointer; }
+.m-field .m-color input[type="text"], .m-color input[type="text"] { flex: none; width: 110px !important; }
+.m-range { display: flex; align-items: center; gap: 12px; }
+.m-field .m-range input[type="range"], .m-range input[type="range"] { flex: 1 1 160px; width: auto !important; min-width: 120px; height: 24px; padding: 0; border: 0; background: none; -webkit-appearance: auto; appearance: auto; accent-color: var(--ink); }
+.m-field .m-range input[type="number"], .m-range input[type="number"] { flex: none; width: 76px !important; }
+@media (max-width: 760px) { .m-ink { grid-template-columns: 1fr; gap: 20px; } }
+
+/* Project editor: the page's own colours, and picking a colour from an image */
+.m-look-sample { display: grid; gap: 6px; padding: 22px 24px; margin: 0 0 16px; border: 1px solid var(--rule); border-radius: 6px; }
+.m-look-sample strong { font-size: 24px; font-weight: 600; letter-spacing: -0.015em; }
+.m-look-sample span { font-size: 14px; }
+.m-look-sample small { font-size: 12px; margin-top: 6px; }
+.m-pick { margin-top: 14px; }
+.m-pick-names { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.m-pick-names .is-on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.m-pick-stage canvas { display: block; width: 100%; height: auto; border: 1px solid var(--rule); cursor: crosshair; }
+.m-pick-under { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--ink-2); }
+.m-pick-under i { width: 22px; height: 22px; border: 1px solid var(--rule); border-radius: 50%; flex: none; }

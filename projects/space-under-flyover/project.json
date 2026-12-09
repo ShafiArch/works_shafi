@@ -64,5 +64,8 @@
       "heading": "Interventions",
       "body": "Dust, visual obstruction, noise, shadow and wind thrust between the roads called for micro scale responses: rainwater harvesting, sprinkler mist, air purifying and noise reducing planting, polycarbonate absorbers, ceiling mirrors, sound absorbing surfaces, integrated planters and bike stands, drinking water and resting places for pedestrians."
     }
-  ]
+  ],
+  "look": {
+    "theme": "night"
+  }
 }

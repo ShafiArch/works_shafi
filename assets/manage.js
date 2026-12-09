@@ -280,6 +280,7 @@
 
   /* ---------- tabs ---------- */
   function render() {
+    inkCanvases.forEach(function (cv) { window.Covers.unmount(cv); }); inkCanvases = [];
     $$("[data-tab]").forEach(function (b) { b.setAttribute("aria-current", b.dataset.tab === st.tab ? "page" : "false"); });
     var main = $("[data-main]");
     ({ works: renderWorks, front: renderFront, topbar: renderTopbar, settings: renderSettings, download: renderDownload })[st.tab](main);
@@ -431,8 +432,56 @@
       '<table class="m-table m-table-left"><thead><tr><th>Work</th><th>Year</th><th>Shelf</th><th>Timeline</th><th>All projects</th><th>Cards</th></tr></thead><tbody>' + works.map(function (e) {
         var it = info(e), c = cardsWith(e);
         return "<tr><td>" + esc(it.title) + "</td><td>" + esc(it.year || "") + "</td><td>" + (onShelf(e) ? "yes" : "") + "</td><td>" + esc(timelineWith(e).map(itemName).join(", ")) + "</td><td>" + (inAll(e) ? "yes" : "") + "</td><td>" + esc(c.map(function (x) { return x.title; }).join(", ")) + "</td></tr>";
-      }).join("") + "</tbody></table>";
+      }).join("") + "</tbody></table>" + inkHTML();
+    wireInk(main);
     $$("[data-front]", main).forEach(function (b) { b.onclick = function () { s.front = b.dataset.front; saveDraft(); render(); toast("Front page: " + S.FRONT_NAMES[b.dataset.front].toLowerCase() + ", once uploaded"); }; });
+  }
+
+  /* Drawings in the timeline circles: one line colour and one line weight for all of them.
+     The colour is timeline.circle.ink (none: automatic); the weight is the timeline's default
+     in the Cover animation tool (covers.timeline.default.ink.weight). */
+  var INK_ART = ["bubbles", "drape", "section", "glasshouse"], INK_SIZE = [136, 108, 82, 58], inkCanvases = [];
+  function circleConf() { var t = timeline(); t.circle = t.circle || {}; return t.circle; }
+  function inkWeight() { var d = ((st.site.covers || {}).timeline || {})["default"] || {}, w = parseFloat((d.ink || {}).weight); return isNaN(w) ? 1 : w; }
+  function inkHTML() {
+    var c = circleConf(), own = S.isHex(c.ink), w = inkWeight();
+    return '<h2 class="m-h2">Drawings in the circles</h2><p class="m-muted">One line colour and one line weight for every drawing (and logo) in the timeline circles: the front page, All projects and the group pages. A single drawing can still have its own weight in the <a href="covers.html?front=timeline">Cover animation tool</a>.</p>' +
+      '<div class="m-ink"><div class="m-ink-form">' +
+      field("Line colour", '<div class="m-seg m-ink-seg">' +
+        '<label><input type="radio" name="inkMode" value="auto"' + (own ? "" : " checked") + "><span>Automatic</span></label>" +
+        '<label><input type="radio" name="inkMode" value="own"' + (own ? " checked" : "") + "><span>Own colour</span></label></div>" +
+        '<div class="m-color" data-ink-own' + (own ? "" : " hidden") + '><input type="color" data-ink-color value="' + attr(own ? c.ink : "#000000") + '" aria-label="Line colour"><input type="text" data-ink-hex value="' + attr(own ? c.ink : "#000000") + '" spellcheck="false" maxlength="7" aria-label="Line colour as a hex code"></div>',
+        "Automatic: the text colour in ring circles, the page colour in filled circles, right in every theme. An own colour stays the same in every theme.") +
+      field("Line weight", '<div class="m-range"><input type="range" min="0.3" max="3" step="0.1" data-ink-w value="' + w + '" aria-label="Line weight"><input type="number" min="0.3" max="3" step="0.1" data-ink-wn value="' + w + '" aria-label="Line weight, number"></div>', "1 is the drawn weight; 0.9 was the setting until now.") +
+      '</div><div class="m-ink-prev" data-ink-prev></div></div>';
+  }
+  function drawInk() {
+    var box = $("[data-ink-prev]"), c = circleConf();
+    inkCanvases.forEach(function (cv) { window.Covers.unmount(cv); }); inkCanvases = [];
+    if (!box) return;
+    box.className = "m-ink-prev tl-look" + (c.style === "outline" ? " is-outline" : "");
+    box.style.cssText = (S.isHex(c.color) ? "--tl-color:" + c.color + ";" : "") + (S.isHex(c.ink) ? "--tl-ink:" + c.ink : "");
+    box.innerHTML = INK_ART.map(function (a, i) { return '<span class="tl-dot" style="--size:' + INK_SIZE[i] + 'px"><canvas class="tl-canvas"></canvas></span>'; }).join("");
+    $$("canvas", box).forEach(function (cv, i) {
+      window.Covers.mount(cv, INK_ART[i], i, { ink: { weight: inkWeight() } }); window.Covers.activate(cv); inkCanvases.push(cv);
+    });
+  }
+  function wireInk(main) {
+    var c = circleConf(), own = $("[data-ink-own]", main), col = $("[data-ink-color]", main), hex = $("[data-ink-hex]", main), wr = $("[data-ink-w]", main), wn = $("[data-ink-wn]", main);
+    function setInk(v) { if (S.isHex(v)) c.ink = v.toLowerCase(); else delete c.ink; saveDraft(); status(); drawInk(); }
+    $$('input[name="inkMode"]', main).forEach(function (r) {
+      r.onchange = function () { own.hidden = r.value !== "own"; setInk(r.value === "own" ? col.value : ""); };
+    });
+    col.oninput = function () { hex.value = col.value; setInk(col.value); };
+    hex.oninput = function () { var v = hex.value.trim(); if (v && v.charAt(0) !== "#") v = "#" + v; if (S.isHex(v)) { col.value = v.toLowerCase(); setInk(v); } };
+    function setW(v, from) {
+      v = Math.min(3, Math.max(0.3, parseFloat(v))); if (isNaN(v)) return;
+      if (from !== wr) wr.value = v; if (from !== wn) wn.value = v;
+      var cv = st.site.covers = st.site.covers || {}, tl = cv.timeline = cv.timeline || {}, d = tl["default"] = tl["default"] || {};
+      d.ink = d.ink || {}; d.ink.weight = v; saveDraft(); status(); drawInk();
+    }
+    wr.oninput = function () { setW(wr.value, wr); }; wn.onchange = function () { setW(wn.value, wn); };
+    drawInk();
   }
 
   function navWarn(h) {
@@ -671,8 +720,11 @@
       intro: t === "project" ? (Array.isArray(it.intro) ? it.intro.join("\n\n") : it.intro || "") : "",
       actions: t === "project" ? ((st.projects[e && e.project] || {}).actions || []).map(function (a) { return a.label + " | " + a.url; }).join("\n") : "",
       blocks: t === "project" && it.blocks ? clone(it.blocks) : [],
-      autoBlocks: true, maxEdge: 4000
+      autoBlocks: true, maxEdge: 4000, lookMode: "site", lookBg: "#3f8f95"
     };
+    var lk = t === "project" && e ? S.lookOf(st.projects[e.project]) : null;
+    if (lk && lk.theme) F.lookMode = lk.theme;
+    else if (lk && lk.bg) { F.lookMode = lk.bg === "#ffffff" ? "white" : "own"; F.lookBg = lk.bg; }
     if (t === "project" && e) {
       // local entry overrides move into project.json on save
       var p = st.projects[e.project] || {};
@@ -683,7 +735,7 @@
     drawer.hidden = false;
     document.body.classList.add("m-drawer-open");
     drawEditor();
-    if (t === "project" && F.slug) listFolder(F.slug).then(function () { if (F) { drawImages(); drawBlocks(); } });
+    if (t === "project" && F.slug) listFolder(F.slug).then(function () { if (F) { drawImages(); drawBlocks(); drawLook(); } });
   }
   function closeEditor() {
     var cv = $(".m-preview canvas");
@@ -737,6 +789,11 @@
       '<p class="m-hint">The timeline\'s front page items and the contents cards gather works by theme; add this work to them in the <a href="layout.html?front=timeline">layout editor</a>. The order on the shelf is arranged there too.</p>' +
       (F.isNew ? field("Position", select("position", [["end", "At the end of the work list and shelf"], ["start", "At the start"]], F.position)) : "") +
       "</section>" +
+
+      // the page's own colours
+      (isProj ? '<section class="m-sec"><h3>Page colours</h3><p class="m-hint">The colours of this project\'s own page. <em>As the site</em> follows the theme the visitor chose. Any other choice is fixed for this page: the theme switch is hidden there, and the rest of the site keeps the visitor\'s theme.</p><div class="m-seg">' +
+        LOOKS.map(function (o) { return '<label><input type="radio" name="lookMode" value="' + o[0] + '"' + (F.lookMode === o[0] ? " checked" : "") + "><span>" + o[1] + "</span></label>"; }).join("") +
+        '</div><div data-look></div></section>' : "") +
 
       // book
       '<section class="m-sec m-book-sec"><h3>The book</h3><div class="m-book-grid"><div>' +
@@ -792,7 +849,7 @@
       drop.addEventListener("dragover", function (ev) { ev.preventDefault(); drop.classList.add("is-over"); });
       drop.addEventListener("dragleave", function () { drop.classList.remove("is-over"); });
       drop.addEventListener("drop", function (ev) { ev.preventDefault(); drop.classList.remove("is-over"); addFiles(ev.dataTransfer.files); });
-      drawMeta(); drawImages(); drawBlocks();
+      drawMeta(); drawImages(); drawBlocks(); drawLook();
     }
     drawCoverOpts(); drawPreview();
     document.onkeydown = function (ev) { if (ev.key === "Escape" && F) closeEditor(); };
@@ -808,8 +865,61 @@
       F.slug = slugify(v); var s = $('input[name="slug"]'); if (s) s.value = F.slug;
     }
     if (k === "coverMode") { if (v === "art" && !F.art) F.art = "tower"; drawCoverOpts(); }
+    if (k === "lookMode") drawLook();
     if (["title", "subtitle", "category", "year", "spine", "tone", "art", "coverMode", "coverText", "coverNote", "remote"].indexOf(k) > -1) drawPreview();
     $("[data-foot-msg]").textContent = "";
+  }
+
+  /* Page colours of a project: as the site, a theme, white, or an own background colour
+     that can be picked from one of the project's images. Saved as "look" in project.json. */
+  var LOOKS = [["site", "As the site"], ["trace", "Trace"], ["night", "Night"], ["clay", "Clay"], ["white", "Pure white"], ["own", "Own colour"]];
+  var LOOK_THEMES = { trace: ["#f5f5f2", "#000000", "#5d615c"], night: ["#050505", "#f1efea", "#8f8d88"], clay: ["#ebe5da", "#2a2420", "#776c62"] };
+  function lookBgNow() { return F.lookMode === "white" ? "#ffffff" : F.lookMode === "own" && S.isHex(F.lookBg) ? F.lookBg : ""; }
+  function drawLookSample() {
+    var el = $("[data-look-sample]"); if (!el) return;
+    var th = LOOK_THEMES[F.lookMode], bg = lookBgNow(), c = th ? { bg: th[0], ink: th[1], ink2: th[2] } : bg ? S.lookColors(bg) : null;
+    el.hidden = !c; if (!c) return;
+    el.style.background = c.bg; el.style.color = c.ink;
+    el.innerHTML = "<strong>" + esc(F.title || "Project title") + '</strong><span style="color:' + c.ink2 + '">' + esc(F.subtitle || "The line under the title, in the lighter text colour.") + "</span>" +
+      '<small style="color:' + c.ink2 + '">' + (bg ? "Background " + esc(bg) + ", text " + (c.dark ? "near white" : "black") + " (chosen to read best on it)" : esc(LOOKS.filter(function (o) { return o[0] === F.lookMode; })[0][1]) + " theme, fixed for this page") + "</small>";
+  }
+  function drawLook() {
+    var box = $("[data-look]"); if (!box) return;
+    var own = F.lookMode === "own", names = [];
+    if (own) { var set = knownImages(F.slug); if (set) set.forEach(function (n) { if (IMG_EXT.test(n) && !/\.gif$/i.test(n)) names.push(n); }); names.sort(); }
+    box.innerHTML = '<div class="m-look-sample" data-look-sample hidden></div>' + (own ?
+      field("Background colour", '<div class="m-color"><input type="color" data-look-color value="' + attr(S.isHex(F.lookBg) ? F.lookBg : "#3f8f95") + '" aria-label="Background colour"><input type="text" data-look-hex value="' + attr(F.lookBg) + '" spellcheck="false" maxlength="7" aria-label="Background colour as a hex code"></div>') +
+      '<div class="m-pick"><p class="m-hint">Or take the colour from one of the project\'s images: choose an image, then click the colour in it.</p>' +
+      (names.length ? '<div class="m-pick-names">' + names.map(function (n) { return '<button type="button" class="m-btn m-small" data-pick-img="' + attr(n) + '">' + esc(n) + "</button>"; }).join("") + "</div>" : '<p class="m-hint">This project has no images yet.</p>') +
+      '<div class="m-pick-stage" data-pick-stage hidden><canvas data-pick-canvas></canvas><span class="m-pick-under" data-pick-under></span></div></div>' : "");
+    drawLookSample();
+    if (!own) return;
+    var col = $("[data-look-color]", box), hex = $("[data-look-hex]", box);
+    function setBg(v) { F.lookBg = v.toLowerCase(); col.value = F.lookBg; if (document.activeElement !== hex) hex.value = F.lookBg; drawLookSample(); }
+    col.oninput = function () { setBg(col.value); };
+    hex.oninput = function () { var v = hex.value.trim(); if (v && v.charAt(0) !== "#") v = "#" + v; if (S.isHex(v)) setBg(v); };
+    var stage = $("[data-pick-stage]", box), cv = $("[data-pick-canvas]", box), under = $("[data-pick-under]", box);
+    $$("[data-pick-img]", box).forEach(function (b) {
+      b.onclick = function () {
+        var name = b.dataset.pickImg, path = "projects/" + F.slug + "/" + name, light = "projects/" + F.slug + "/w/" + name.replace(/\.[a-z0-9]+$/i, ".webp");
+        $$("[data-pick-img]", box).forEach(function (x) { x.classList.toggle("is-on", x === b); });
+        // the light copy loads faster; a new image not uploaded yet is read from the draft
+        (st.blobUrls[path] ? loadImg(st.blobUrls[path]) : loadImg(light).catch(function () { return loadImg(path); })).then(function (img) {
+          var w = Math.min(1200, img.naturalWidth), h = Math.round(img.naturalHeight * w / img.naturalWidth);
+          cv.width = w; cv.height = h; cv.getContext("2d", { willReadFrequently: true }).drawImage(img, 0, 0, w, h);
+          stage.hidden = false; under.textContent = "Move over the image; click to take the colour.";
+        }).catch(function () { toast("That image could not be opened.", true); });
+      };
+    });
+    function at(ev) {
+      var r = cv.getBoundingClientRect(), x = Math.floor((ev.clientX - r.left) / r.width * cv.width), y = Math.floor((ev.clientY - r.top) / r.height * cv.height);
+      // the average of a small patch, so one stray pixel of a print screen or grain does not decide
+      var d = cv.getContext("2d").getImageData(Math.max(0, x - 2), Math.max(0, y - 2), 5, 5).data, n = d.length / 4, s = [0, 0, 0];
+      for (var i = 0; i < d.length; i += 4) { s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; }
+      return "#" + s.map(function (v) { return ("0" + Math.round(v / n).toString(16)).slice(-2); }).join("");
+    }
+    cv.onmousemove = function (ev) { var c = at(ev); under.innerHTML = '<i style="background:' + c + '"></i>' + c + ", click to use it"; };
+    cv.onclick = function (ev) { var c = at(ev); setBg(c); hex.value = c; under.innerHTML = '<i style="background:' + c + '"></i>' + c + " is now the background"; };
   }
 
   function drawCoverOpts() {
@@ -1080,6 +1190,8 @@
       p.actions = String(F.actions || "").split("\n").map(function (l) { var m = l.split("|"); return { label: (m[0] || "").trim(), url: m.slice(1).join("|").trim() }; }).filter(function (a) { return a.label && /^https?:\/\//.test(a.url); });
       if (!p.actions.length) delete p.actions;
       p.blocks = F.blocks.map(function (b) { return clean(clone(b)); }).filter(function (b) { return b.type; });
+      var bgNow = lookBgNow();
+      if (bgNow) p.look = { bg: bgNow }; else if (LOOK_THEMES[F.lookMode]) p.look = { theme: F.lookMode }; else delete p.look;
       var ordered = {};
       ["title", "subtitle", "year", "category", "actions", "shelf", "meta", "intro", "blocks"].forEach(function (k) { if (p[k] !== undefined) ordered[k] = p[k]; });
       Object.keys(p).forEach(function (k) { if (ordered[k] === undefined) ordered[k] = p[k]; });

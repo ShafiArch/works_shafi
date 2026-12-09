@@ -124,6 +124,7 @@ if (site) {
   const HEX = /^#[0-9a-f]{6}$/i, circle = tl.circle || {};
   if (circle.style && !["fill", "outline"].includes(circle.style)) warnings.push(`The timeline circle style is \`${circle.style}\`; use fill or outline.`);
   if (circle.color && !HEX.test(circle.color)) errors.push(`The timeline circle colour \`${circle.color}\` is not a colour like #c4512f.`);
+  if (circle.ink && !HEX.test(circle.ink)) errors.push(`The line colour of the timeline drawings \`${circle.ink}\` is not a colour like #c4512f.`);
   if (circle.content && !["logos", "drawings"].includes(circle.content)) warnings.push(`The timeline circles show \`${circle.content}\`; use logos or drawings.`);
   if (tl.spacing !== undefined && tl.spacing !== "auto" && !(Number(tl.spacing) >= 120 && Number(tl.spacing) <= 400)) warnings.push(`The timeline spacing is \`${tl.spacing}\`; use auto, or a number of pixels from 120 to 400.`);
   if (tl.line !== undefined) {
@@ -208,6 +209,11 @@ for (const slug of projDirs) {
   if (!p) continue;
   if (!projects[slug]) notes.push(`\`projects/${slug}/\` is not in the works list (not on the site). Delete it if it is not needed.`);
   if (!p.title) errors.push(`\`${file}\` has no title.`);
+  if (p.look !== undefined) {
+    const l = p.look;
+    if (!l || typeof l !== "object" || Array.isArray(l)) errors.push(`\`${p.title || slug}\`: \`look\` should be { "theme": "night" } or { "bg": "#2f7f86" }.`);
+    else if (l.theme ? !exists(`themes/${l.theme}.css`) : !/^#[0-9a-f]{6}$/i.test(String(l.bg || ""))) errors.push(`\`${p.title || slug}\`: the page colours ask for ${l.theme ? "the theme `" + l.theme + "`, which does not exist" : "the background `" + l.bg + "`, which is not a colour like #2f7f86"}.`);
+  }
   const need = (src, what) => { if (src && !isURL(src) && !exists(`projects/${slug}/${src}`)) errors.push(`\`${p.title || slug}\`: ${what} \`${src}\` is not in \`projects/${slug}/\`.`); };
   if (p.shelf) { need(p.shelf.cover, "the cover image"); if (p.shelf.art && !ART.has(p.shelf.art)) errors.push(`\`${p.title || slug}\` asks for the cover drawing \`${p.shelf.art}\`, which does not exist.`); }
   (p.blocks || []).forEach((b, i) => {

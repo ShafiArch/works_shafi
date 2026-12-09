@@ -16,6 +16,15 @@
 
   var COPIES = {};   // light copies of the images (content/web-copies.json)
 
+  /* A page with its own look ("look" in project.json): the look seen last time is kept in the
+     browser and put on at once, so the page does not open in the site's colours and then change. */
+  var LOOK_KEY = "works-look:" + (q.get("p") || "");
+  function rememberLook(look) {
+    if (PREVIEW || !q.get("p")) return;
+    try { if (S.lookOf({ look: look })) localStorage.setItem(LOOK_KEY, JSON.stringify(look)); else localStorage.removeItem(LOOK_KEY); } catch (e) {}
+  }
+  if (!PREVIEW && q.get("p")) try { var seen = JSON.parse(localStorage.getItem(LOOK_KEY) || "null"); if (seen) S.applyLook(seen); } catch (e) {}
+
   S.getJSON("content/site.json").then(function (site) {
     S.renderChrome(site);
     return Promise.all([S.loadShelf(site), S.webCopies()]).then(function (res) {
@@ -153,6 +162,7 @@
   }
 
   function render(site, p, base, items, pos) {
+    S.applyLook(p.look); rememberLook(p.look);
     document.title = p.title + " · " + site.name;
     var meta = (p.meta || []).filter(function (m) { return m && m[1]; });
     var kicker = [p.category, p.year].filter(Boolean).map(esc).join(" · ");

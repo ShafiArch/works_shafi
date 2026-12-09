@@ -32,10 +32,10 @@ window.SITE_THEMES = {
 
   /* Switch theme in place: load the new sheet, then drop the old one so the
      page never shows unstyled. Fires "site-theme" on window when done. */
-  T.set = function (next) {
+  T.set = function (next, keep) {
     if (!T.THEMES[next] || next === T.current) return;
     T.current = next;
-    try { localStorage.setItem("site-theme", next); } catch (e) {}
+    if (keep !== false) try { localStorage.setItem("site-theme", next); } catch (e) {}
     var old = document.getElementById("theme-css");
     var link = document.createElement("link");
     link.rel = "stylesheet";
@@ -48,4 +48,7 @@ window.SITE_THEMES = {
     };
     old.parentNode.insertBefore(link, old.nextSibling);
   };
+  /* A page with its own look (a project page, see Site.applyLook in core.js) shows a theme
+     without changing the visitor's choice: the next page is back in theirs. */
+  T.fix = function (name) { T.set(name, false); };
 })();

@@ -249,6 +249,8 @@
     R.logos = opts.logos || {};
     var look = R.circle.style === "outline" ? " is-outline" : "", vars = [];
     if (S.isHex(R.circle.color)) vars.push("--tl-color:" + R.circle.color);
+    // one colour for every drawing and logo in the circles (timeline.circle.ink); none: automatic
+    if (S.isHex((conf.circle || {}).ink)) vars.push("--tl-ink:" + conf.circle.ink);
     if (R.line < 1) vars.push("--tl-line:" + R.line);
     var color = vars.length ? ' style="' + vars.join(";") + '"' : "";
     var button = conf.allButton != null ? conf.allButton : "All projects", count = resolve(site, works, { all: true }).list.length;
