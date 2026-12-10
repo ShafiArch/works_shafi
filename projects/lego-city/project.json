@@ -117,5 +117,8 @@
         "align": "center"
       }
     }
-  ]
+  ],
+  "look": {
+    "bg": "#ffffff"
+  }
 }

@@ -33,5 +33,8 @@
       "src": "01.webp",
       "alt": "Plan, section, exploded axonometric and render of the healing extension"
     }
-  ]
+  ],
+  "look": {
+    "bg": "#ffffff"
+  }
 }
