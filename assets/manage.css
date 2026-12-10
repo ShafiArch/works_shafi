@@ -325,3 +325,6 @@ a.m-btn { display: inline-block; text-decoration: none; }
 @media (max-width: 1100px) { .s-areas { grid-template-columns: repeat(2, minmax(0, 1fr)); } .s-more ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 620px) { .s-areas, .s-more ul { grid-template-columns: 1fr; } .s-area > p { min-height: 0; } }
 @media (max-width: 760px) { .m-brand { flex-wrap: wrap; row-gap: 4px; } }
+.s-new { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin: -14px 0 34px; padding: 12px 0; border-top: 2px solid var(--accent); border-bottom: 1px solid var(--rule); }
+.s-new a { font-weight: 700; color: var(--accent); }
+.s-new span { font-size: 13px; color: var(--ink-2); }

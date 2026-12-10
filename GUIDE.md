@@ -230,7 +230,7 @@ Each theme is one file in `themes/`. They define the same tokens (`--bg`, `--ink
 ## 14. Publish and preview
 
 * **Pages:** in the repository, Settings, Pages, Source "Deploy from a branch", branch `main`, folder `/ (root)`. The site appears at https://shafiarch.github.io/works_shafi/ a minute or two after each commit.
-* **Cache rule:** the pages load the scripts and styles with `?v=35`. When you change a `.js` or `.css` file, raise that number in all eight pages (`studio.html` is the eighth) (`index.html`, `project.html`, `manage.html`, `layout.html`, `covers.html`, `book.html`, `texts.html`) so visitors get the new file. JSON content is never cached, so content edits need nothing extra.
+* **Cache rule:** the pages load the scripts and styles with `?v=36`. When you change a `.js` or `.css` file, raise that number in all eight pages (`studio.html` is the eighth) (`index.html`, `project.html`, `manage.html`, `layout.html`, `covers.html`, `book.html`, `texts.html`) so visitors get the new file. JSON content is never cached, so content edits need nothing extra.
 * **Local preview:** the pages read JSON, which browsers block from a file opened directly. In the repository folder run `python -m http.server 8000` and open http://localhost:8000. Opened this way, the tools read the local files instead of GitHub.
 
 ## 15. Writing
@@ -289,3 +289,17 @@ The Site manager's *Front page* tab no longer repeats the three style cards. It 
 * **One setting, once:** on GitHub, Settings, Pages, *Build and deployment*, Source: **GitHub Actions**. From then on the site and the lab are published together by the workflow *Publish the site* (about a minute after each change).
 * **Careful with Save in the lab:** the tools there are the new versions, but they read and save the real site content. Look and click freely; save only when you mean it.
 * **To go back to the old way of publishing:** the same setting, Source: *Deploy from a branch*, `main`, `/ (root)`. The site works either way; only the lab needs GitHub Actions.
+
+## The new editor, a trial in the lab (December 2026)
+
+Open https://shafiarch.github.io/works_shafi/lab/editor.html (or *Try the new editor* on the lab's Studio page). The front page fills the window and you work on it directly:
+
+* **Select:** click an item. A small dark toolbar appears above its circle: move left, move right, duplicate, hide, delete. The arrow keys and Delete do the same.
+* **Type:** double click the heading, the line under it, an item's title or one of its grey lines. Enter keeps it, Esc cancels.
+* **Move:** drag an item sideways to change the order, up or down to change the length of its line.
+* **Right panel:** the selected item's title, year, lines, circle size, line length and drawing.
+* **Left icons:** *Add* (a project, a link, a milestone, or a hidden item back), *Look* (circles, drawing colour and weight, the dashed lines), *Page* (heading, order, items in a row, spacing).
+* **Top bar:** screen widths, undo and redo (Ctrl+Z), *Revert*, *Save* (the same Commit on GitHub or zip as the other tools).
+* Hover over a label or button to read what it does.
+
+It saves the real front page, so save only when you mean it. All projects, the group pages and project pages are not in it yet; the older tools still do those.

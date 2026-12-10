@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Editor · Works</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <script src="themes/themes.js?v=36"></script>
+  <link rel="stylesheet" href="assets/site.css?v=36">
+  <link rel="stylesheet" href="assets/manage.css?v=36">
+  <link rel="stylesheet" href="assets/editor.css?v=36">
+</head>
+<body class="page-manage page-editor">
+  <header class="e-top">
+    <a class="e-brand" href="studio.html" data-tip="Back to Studio">Works</a>
+    <span class="e-page">Front page <i>Timeline</i></span>
+    <div class="e-devices" role="group" aria-label="Screen size" data-devices></div>
+    <span class="e-grow"></span>
+    <span class="e-status" data-status></span>
+    <button type="button" class="e-ic" data-undo data-tip="Undo (Ctrl+Z)" aria-label="Undo">&#8630;</button>
+    <button type="button" class="e-ic" data-redo data-tip="Redo (Ctrl+Shift+Z)" aria-label="Redo">&#8631;</button>
+    <button type="button" class="m-btn" data-revert data-tip="Back to the published version">Revert</button>
+    <button type="button" class="m-btn m-primary" data-save>Save</button>
+  </header>
+  <div class="e-body">
+    <nav class="e-rail" aria-label="Panels" data-rail></nav>
+    <aside class="e-fly" data-fly hidden></aside>
+    <main class="e-stage" data-stage><div class="e-frame" data-frame><iframe title="The page" data-page></iframe></div></main>
+    <aside class="e-side" data-side></aside>
+  </div>
+  <script src="assets/core.js?v=36"></script>
+  <script src="assets/covers.js?v=36"></script>
+  <script src="assets/timeline.js?v=36"></script>
+  <script src="assets/zip.js?v=36"></script>
+  <script src="assets/repo.js?v=36"></script>
+  <script src="assets/editor.js?v=36"></script>
+</body>
+</html>
