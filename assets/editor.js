@@ -286,6 +286,8 @@
     ".is-preview [data-ed]{cursor:text;border-radius:3px}.is-preview [data-ed]:hover{box-shadow:0 0 0 1px var(--accent)}" +
     ".is-preview [data-ed][contenteditable]{box-shadow:0 0 0 2px var(--accent);outline:0;user-select:text;min-width:2ch}" +
     "[data-ed-part]{outline:1.5px dotted var(--accent)!important;outline-offset:3px}.tl-stem[data-ed-part]{outline-offset:5px}" +
+    ".is-front-preview .tl-stem{position:relative}.is-front-preview .tl-stem::after{content:'';position:absolute;left:-12px;top:0;width:22px;height:100%;cursor:pointer}" +
+    ".is-front-preview .tl-stem:hover{filter:drop-shadow(0 0 3px var(--accent))}.is-front-preview .tl-bar,.is-front-preview .tl-year,.is-front-preview .tl-dot{cursor:pointer}" +
     ".is-preview [data-ed-long]{cursor:text}body.ed-pick,body.ed-pick *{cursor:crosshair!important}" +
     ".ed-dragging{opacity:.55}.ed-dragging *{pointer-events:none}" +
     "body.ed-busy,body.ed-busy *{cursor:grabbing!important;user-select:none}";
@@ -966,6 +968,7 @@
       row("Line", range("drop", 0, 600, 2, auto ? 0 : Math.round(parseFloat(it.drop))), "How far it hangs below the bar, px on a wide screen. Or drag the item up and down.") +
       row("", '<button type="button" class="e-chip" data-auto aria-pressed="' + auto + '" data-tip="Staggered by its place">Auto length</button>') +
       row("Drawing", '<select class="e-in" data-f="art"><option value="">' + (w ? "The project's own" : "None chosen") + "</option>" + arts.map(function (a) { return '<option value="' + attr(a[0]) + '"' + (it.art === a[0] ? " selected" : "") + ">" + esc(a[1]) + "</option>"; }).join("") + "</select>") +
+      '<p class="e-sub">Style of its parts</p><div class="e-wrap">' + [["tl-stem", "Line"], ["tl-dot", "Circle"], ["tl-num", "Number"], ["tl-title", "Title"], ["tl-lines", "Grey lines"]].map(function (x) { return '<button type="button" class="e-chip" data-ipart="' + x[0] + '" data-tip="Colour, size and more; for this item or for all">' + x[1] + "</button>"; }).join("") + "</div>" +
       '<p class="e-sub">Item</p>' +
       '<div class="e-row"><button type="button" class="e-chip" data-do="duplicate">Duplicate</button><button type="button" class="e-chip" data-do="hide">Hide</button><button type="button" class="e-chip is-danger" data-do="delete">Delete</button></div>';
     var k = st.sel, tag = "item" + k;
@@ -979,6 +982,7 @@
     $("[data-auto]", side).onclick = function () { set(function (o) { o.drop = "auto"; }, "auto"); drawSide(); };
     $('[data-f="art"]', side).onchange = function () { var v = this.value; set(function (o) { if (v) o.art = v; else delete o.art; }, "art"); };
     $$("[data-do]", side).forEach(function (b) { b.onclick = function () { act(b.dataset.do); }; });
+    $$("[data-ipart]", side).forEach(function (b) { b.onclick = function () { setPart(b.dataset.ipart); drawSide(); sync(); side.scrollTop = 0; }; });
   }
 
   /* ---------- left flyouts: Add, Look, Page ---------- */
