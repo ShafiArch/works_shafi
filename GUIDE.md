@@ -230,7 +230,7 @@ Each theme is one file in `themes/`. They define the same tokens (`--bg`, `--ink
 ## 14. Publish and preview
 
 * **Pages:** in the repository, Settings, Pages, Source "Deploy from a branch", branch `main`, folder `/ (root)`. The site appears at https://shafiarch.github.io/works_shafi/ a minute or two after each commit.
-* **Cache rule:** the pages load the scripts and styles with `?v=37`. When you change a `.js` or `.css` file, raise that number in all eight pages (`studio.html` is the eighth) (`index.html`, `project.html`, `manage.html`, `layout.html`, `covers.html`, `book.html`, `texts.html`) so visitors get the new file. JSON content is never cached, so content edits need nothing extra.
+* **Cache rule:** the pages load the scripts and styles with `?v=38`. When you change a `.js` or `.css` file, raise that number in all eight pages (`studio.html` is the eighth) (`index.html`, `project.html`, `manage.html`, `layout.html`, `covers.html`, `book.html`, `texts.html`) so visitors get the new file. JSON content is never cached, so content edits need nothing extra.
 * **Local preview:** the pages read JSON, which browsers block from a file opened directly. In the repository folder run `python -m http.server 8000` and open http://localhost:8000. Opened this way, the tools read the local files instead of GitHub.
 
 ## 15. Writing
@@ -310,4 +310,10 @@ Open https://shafiarch.github.io/works_shafi/lab/editor.html (or *Try the new ed
 * **Right panel:** the block's content and place (width, beside the block before, position, space above, image shape).
 * **Left icons:** *Add* (image, gallery, text, quote, links, video, embedded page, space), *Look* (the page's own colours: as the site, a theme, pure white or your own colour; *Pick from the page* then a click on an image takes that colour), *Page* (title, category, year, introduction, facts).
 
-It saves the real site, so save only when you mean it. One *Save* covers every page you changed. New images are still uploaded in the Site manager; All projects and the group pages are still in the layout editor.
+**Projects and the site** (two icons in the left rail, on every page):
+
+* **Projects:** every work in the order of the work list. Click a project's name to open its page. The small buttons on each row: earlier, later, hide or show, remove (click twice). *New project* asks for a title, a folder name, a category and a year, and opens its empty page.
+* **Images:** on a project page, *Add*, *Upload images*. They are prepared in your browser, wait there until you save, and land on the page as image blocks.
+* **Site:** name, tagline, footer, the About text and the links of the top bar.
+
+It saves the real site, so save only when you mean it. One *Save* covers everything you changed. A save with new images goes by the zip (images cannot go through *Commit on GitHub*). Websites and repositories are still added in the Site manager; All projects and the group pages are still in the layout editor.

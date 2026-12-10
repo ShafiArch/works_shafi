@@ -22,19 +22,23 @@
   var $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
   var esc = S.esc || function (t) { return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
   var clone = function (o) { return JSON.parse(JSON.stringify(o)); };
-  var DRAFT_KEY = "works-editor-draft-v1", KEYS = ["timeline", "covers"];
+  var DRAFT_KEY = "works-editor-draft-v1";
+  // the parts of content/site.json the editor changes: the timeline, the list of works, the site's own texts
+  var KEYS = ["timeline", "covers", "works", "carousel", "contents", "name", "tagline", "about", "footer", "nav"];
   var DEVICES = [["full", "Full", 0], ["laptop", "1440", 1440], ["tablet", "820", 820], ["phone", "390", 390]];
   var SIZES = ["xs", "s", "m", "l", "xl"], SIZE_PX = { xs: 44, s: 58, m: 82, l: 108, xl: 136 };
   var ICON = {
     add: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
     look: '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-1 2-2 0-1.6-1-2 0-3 .8-.8 2-.5 3.500-.5A3.500 3.500 0 0 0 21 12a9 9 0 0 0-9-9z"/><circle cx="8" cy="11" r="1"/><circle cx="12" cy="7.500" r="1"/><circle cx="16" cy="10" r="1"/></svg>',
     page: '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
+    projects: '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="19" cy="18" r="1.500"/></svg>',
+    site: '<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>',
     tools: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.500"/><rect x="14" y="3" width="7" height="7" rx="1.500"/><rect x="3" y="14" width="7" height="7" rx="1.500"/><rect x="14" y="14" width="7" height="7" rx="1.500"/></svg>'
   };
   Object.keys(ICON).forEach(function (k) { ICON[k] = ICON[k].replace(/\.500/g, ".5"); });
 
   var st = { site: null, draft: null, works: [], byId: {}, sel: null, hist: {}, device: "full", fly: "", ready: false, editing: false,
-    page: "front", proj: {}, files: {}, slugs: [], titles: {}, picking: false, saved: null };
+    page: "front", proj: {}, files: {}, slugs: [], titles: {}, picking: false, saved: null, blobs: {}, blobUrls: {}, removed: {} };
   var frame = $("[data-page]"), fdoc = null, fwin = null, bar = null, sendT = null;
 
   /* ---------- load ---------- */
@@ -43,7 +47,6 @@
     return S.loadSite(site);
   }).then(function (r) {
     st.works = r.works; r.works.forEach(function (w) { st.byId[w.id] = w; });
-    (st.site.works || []).forEach(function (e) { if (e && typeof e.project === "string" && !/^https?:/i.test(e.project)) { st.slugs.push(e.project); st.titles[e.project] = (st.byId[e.project] || {}).title || e.project; } });
     var saved = null; try { saved = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); } catch (e) {}
     st.saved = saved || {};
     if (saved) st.device = saved.device || "full";
@@ -55,15 +58,35 @@
       st.draft = Repo.rebase(b, saved.site, st.site).value; return "Your unsaved changes are back, over the newest version";
     });
   }).then(function (note) {
+    st.removed = st.saved.removed || {};
+    listSlugs();
     // projects with unsaved changes from an earlier visit are read now, so Save knows about them
     var waiting = Object.keys(st.saved.proj || {}).filter(function (s) { return st.slugs.indexOf(s) > -1; });
-    return Promise.all(waiting.map(function (s) { return loadProj(s).catch(function () {}); })).then(function () { return note; });
+    return Promise.all(waiting.map(function (s) { return loadProj(s).catch(function () {}); }).concat([Blobs.all().then(function (list) {
+      list.forEach(function (x) { st.blobs[x.k] = x.blob; st.blobUrls[x.k] = URL.createObjectURL(x.blob); });
+    }).catch(function () {})])).then(function () { listSlugs(); return note; });
   }).then(function (note) {
     start(); if (note) toast(note);
   }).catch(function (err) {
     $("[data-side]").innerHTML = '<p class="m-error">Could not load the site (' + esc(err.message) + ").</p>";
   });
 
+  function isLocal(e) { return !!e && typeof e.project === "string" && !/^https?:/i.test(e.project); }
+  function listSlugs() {
+    st.slugs = (st.draft.works || []).filter(isLocal).map(function (e) { return e.project; });
+    st.slugs.forEach(function (s) { st.titles[s] = (st.proj[s] && st.proj[s].draft.title) || (st.byId[s] || {}).title || st.titles[s] || s; });
+  }
+  /* images added in the editor wait in the browser (IndexedDB) until they are saved */
+  var Blobs = (function () {
+    function db() { return new Promise(function (ok, no) { var r = indexedDB.open("works-editor", 1); r.onupgradeneeded = function () { r.result.createObjectStore("blobs"); }; r.onsuccess = function () { ok(r.result); }; r.onerror = function () { no(r.error); }; }); }
+    function run(mode, fn) { return db().then(function (d) { return new Promise(function (ok, no) { var tx = d.transaction("blobs", mode), out = fn(tx.objectStore("blobs")); tx.oncomplete = function () { ok(out && out.result); }; tx.onerror = function () { no(tx.error); }; }); }); }
+    return {
+      put: function (k, blob) { return run("readwrite", function (s) { s.put(blob, k); }).catch(function () {}); },
+      del: function (k) { return run("readwrite", function (s) { s.delete(k); }).catch(function () {}); },
+      clear: function () { return run("readwrite", function (s) { s.clear(); }).catch(function () {}); },
+      all: function () { return db().then(function (d) { return new Promise(function (ok) { var out = [], c = d.transaction("blobs").objectStore("blobs").openCursor(); c.onsuccess = function () { var cur = c.result; if (cur) { out.push({ k: cur.key, blob: cur.value }); cur.continue(); } else ok(out); }; c.onerror = function () { ok(out); }; }); }); }
+    };
+  })();
   function T() { st.draft.timeline = st.draft.timeline || {}; st.draft.timeline.items = st.draft.timeline.items || []; return st.draft.timeline; }
   function items() { return T().items; }
   function item() { return st.sel == null ? null : items()[st.sel] || null; }
@@ -74,10 +97,11 @@
   function siteChanged() { return KEYS.some(function (k) { return JSON.stringify(st.site[k]) !== JSON.stringify(st.draft[k]); }); }
   function projChanged(s) { var p = st.proj[s]; return !!p && JSON.stringify(p.live) !== JSON.stringify(p.draft); }
   function changedSlugs() { return Object.keys(st.proj).filter(projChanged); }
-  function changed() { return siteChanged() || changedSlugs().length > 0; }
+  function blobPaths() { return Object.keys(st.blobs).filter(function (p) { return st.slugs.indexOf(p.split("/")[1]) > -1; }); }
+  function changed() { return siteChanged() || changedSlugs().length > 0 || blobPaths().length > 0; }
   function pageChanged() { return front() ? siteChanged() : projChanged(st.page); }
   function keep() {
-    var o = { device: st.device, page: st.page, proj: {} };
+    var o = { device: st.device, page: st.page, proj: {}, removed: st.removed };
     if (siteChanged()) { o.site = st.draft; o.base = st.site; }
     // drafts of projects not opened in this visit stay as they were
     Object.keys(st.saved.proj || {}).forEach(function (s) { if (!st.proj[s]) o.proj[s] = st.saved.proj[s]; });
@@ -96,7 +120,7 @@
     fn(doc());
     after(quiet);
   }
-  function after(quiet) { keep(); status(); send(); if (!quiet) { drawSide(); drawFly(); } }
+  function after(quiet) { if (front()) listSlugs(); keep(); status(); send(); if (!quiet) { if (front()) drawPick(); drawSide(); drawFly(); } }
   function setDoc(v) { if (front()) st.draft = v; else st.proj[st.page].draft = v; }
   function undo() { var h = H(); if (!h.undo.length) return; h.redo.push(JSON.stringify(doc())); setDoc(JSON.parse(h.undo.pop())); lastTag = ""; fixSel(); after(); }
   function redo() { var h = H(); if (!h.redo.length) return; h.undo.push(JSON.stringify(doc())); setDoc(JSON.parse(h.redo.pop())); lastTag = ""; fixSel(); after(); }
@@ -106,7 +130,7 @@
   }
   function status() {
     var n = changedSlugs().length + (siteChanged() ? 1 : 0), h = H();
-    $("[data-status]").textContent = n ? "Unsaved changes" + (n > 1 ? " on " + n + " pages" : "") : "Saved";
+    $("[data-status]").textContent = n ? "Unsaved changes" + (n > 1 ? " on " + n + " pages" : "") : changed() ? "Unsaved images" : "Saved";
     $("[data-undo]").disabled = !h.undo.length; $("[data-redo]").disabled = !h.redo.length;
     $("[data-revert]").disabled = !pageChanged(); $("[data-save]").disabled = !changed();
   }
@@ -115,9 +139,11 @@
   /* ---------- the frame ---------- */
   function start() {
     $("[data-rail]").innerHTML =
+      '<button type="button" data-fly-open="projects" aria-label="Projects">' + ICON.projects + "</button>" +
       '<button type="button" data-fly-open="add" data-tip="Add to the timeline" aria-label="Add">' + ICON.add + "</button>" +
       '<button type="button" data-fly-open="look" data-tip="Look: circles and lines" aria-label="Look">' + ICON.look + "</button>" +
       '<button type="button" data-fly-open="page" data-tip="Page: heading, order, spacing" aria-label="Page">' + ICON.page + "</button>" +
+      '<button type="button" data-fly-open="site" aria-label="Site">' + ICON.site + "</button>" +
       '<a class="e-rail-end" href="studio.html" data-tip="All tools (Studio)" aria-label="All tools">' + ICON.tools + "</a>";
     $$("[data-fly-open]").forEach(function (b) { b.onclick = function () { st.fly = st.fly === b.dataset.flyOpen ? "" : b.dataset.flyOpen; drawFly(); }; });
     $("[data-devices]").innerHTML = DEVICES.map(function (d) { return '<button type="button" data-device="' + d[0] + '" data-tip="' + (d[2] ? d[2] + " px wide" : "The whole window") + '">' + d[1] + "</button>"; }).join("");
@@ -128,11 +154,11 @@
       this.dataset.sure = ""; this.textContent = "Revert";
       st.sel = null;
       if (front()) change(function (d) { KEYS.forEach(function (k) { if (st.site[k] === undefined) delete d[k]; else d[k] = clone(st.site[k]); }); });
+      else if (!st.proj[st.page].live) toast("This project is new. Projects, Remove takes it away.");
       else { var live = st.proj[st.page].live; change(function (d) { Object.keys(d).forEach(function (k) { delete d[k]; }); Object.keys(live).forEach(function (k) { d[k] = clone(live[k]); }); }); }
     };
     var pick = $("[data-pick]");
-    pick.innerHTML = '<option value="front">Front page</option><optgroup label="Project pages">' + st.slugs.map(function (s) { return '<option value="' + attr(s) + '">' + esc(st.titles[s]) + "</option>"; }).join("") + "</optgroup>";
-    pick.onchange = function () { open(pick.value); };
+    drawPick(); pick.onchange = function () { open(pick.value); };
     document.addEventListener("keydown", keys);
     window.addEventListener("message", function (e) {
       if (e.origin !== location.origin || !e.data) return;
@@ -151,16 +177,28 @@
     if (page === "front") { st.page = page; show(); return; }
     loadProj(page).then(function () { st.page = page; show(); }).catch(function (err) { toast("Could not open that project (" + err.message + ").", true); $("[data-pick]").value = st.page; });
   }
+  function drawPick() {
+    var pick = $("[data-pick]");
+    pick.innerHTML = '<option value="front">Front page</option><optgroup label="Project pages">' + st.slugs.map(function (s) { return '<option value="' + attr(s) + '">' + esc(st.titles[s]) + "</option>"; }).join("") + "</optgroup>";
+    pick.value = st.page;
+  }
   function loadProj(page) {
     if (st.proj[page]) return Promise.resolve();
     return Repo.read("projects/" + page + "/project.json").then(function (t) {
-      if (t == null) throw new Error("not found");
-      var live = JSON.parse(t), sv = (st.saved.proj || {})[page], draft = clone(live);
+      var sv = (st.saved.proj || {})[page];
+      if (t == null) {   // not on GitHub: a project made here and not saved yet
+        if (!sv || !sv.draft) throw new Error("not found");
+        st.proj[page] = { live: null, draft: sv.draft }; st.files[page] = Object.keys(st.blobs).filter(function (k) { return k.indexOf("projects/" + page + "/") === 0; }).map(function (k) { return k.split("/")[2]; });
+        return;
+      }
+      var live = JSON.parse(t), draft = clone(live);
       // an unsaved draft from an earlier visit: only its own changes, over the version on GitHub now
       if (sv && sv.draft) draft = sv.base && Repo.pretty(sv.base) !== Repo.pretty(live) ? Repo.rebase(sv.base, sv.draft, live).value : sv.draft;
       st.proj[page] = { live: live, draft: draft };
       return Repo.list("projects/" + page + "/").then(function (paths) {
-        st.files[page] = (paths || []).map(function (x) { return x.replace("projects/" + page + "/", ""); }).filter(function (n) { return n.indexOf("/") < 0 && /\.(webp|png|jpe?g|gif|avif|svg)$/i.test(n); }).sort();
+        st.files[page] = (paths || []).map(function (x) { return x.replace("projects/" + page + "/", ""); }).filter(function (n) { return n.indexOf("/") < 0 && /\.(webp|png|jpe?g|gif|avif|svg)$/i.test(n); });
+        Object.keys(st.blobs).forEach(function (k) { var m = k.split("/"); if (m[1] === page && st.files[page].indexOf(m[2]) < 0) st.files[page].push(m[2]); });
+        st.files[page].sort();
       }).catch(function () { st.files[page] = []; });
     });
   }
@@ -170,7 +208,8 @@
     frame.src = front() ? "index.html?front=timeline&preview=1" : "project.html?p=" + encodeURIComponent(st.page) + "&preview=1";
     keep(); status(); drawSide(); drawFly();
   }
-  var TIPS = [{ add: "Add to the timeline", look: "Look: circles and lines", page: "Page: heading, order, spacing" }, { add: "Add a block", look: "Look: the page's colours", page: "Page: title, introduction, facts" }];
+  var TIPS = [{ projects: "Projects: open, add, hide, remove", site: "Site: name, footer, top bar", add: "Add to the timeline", look: "Look: circles and lines", page: "Page: heading, order, spacing" },
+    { projects: "Projects: open, add, hide, remove", site: "Site: name, footer, top bar", add: "Add a block or images", look: "Look: the page's colours", page: "Page: title, introduction, facts" }];
   function fit() {
     var d = DEVICES.filter(function (x) { return x[0] === st.device; })[0] || DEVICES[0], f = $("[data-frame]");
     f.style.width = d[2] ? d[2] + "px" : "100%"; f.classList.toggle("is-device", !!d[2]);
@@ -278,6 +317,10 @@
       : ".p-title, .p-sub, .p-meta dt, .p-meta dd, .blk-image figcaption, .blk-gallery figcaption, .blk-video figcaption, .blk-caption, .blk-text h2, .blk-links h2, .blk-quote p, .blk-quote cite";
     $$(short, fdoc).forEach(function (el) { el.setAttribute("data-ed", ""); });
     if (!front()) $$(".p-intro, .blk-text .prose", fdoc).forEach(function (el) { el.setAttribute("data-ed-long", ""); });
+    if (!front()) $$(".p-blocks img", fdoc).forEach(function (img) {   // an image added here and not saved yet
+      var m = (img.getAttribute("src") || "").match(/projects\/([^/]+)\/(?:w\/)?([^/?#]+)$/), u = m && st.blobUrls["projects/" + m[1] + "/" + m[2]];
+      if (u && img.getAttribute("src") !== u) { img.removeAttribute("width"); img.removeAttribute("height"); img.setAttribute("src", u); }
+    });
     placeBar();
   }
   function selEl() {
@@ -603,7 +646,8 @@
     fly.innerHTML = '<h2 class="e-h">Add a block<small>' + (typeof st.sel === "number" ? "after the selected one" : "at the end") + '</small></h2><div class="e-wrap">' +
       Object.keys(NEW).map(function (t) { return '<button type="button" class="e-chip" data-new="' + t + '"' + ((t === "image" || t === "gallery") && !f.length ? ' disabled data-tip="No images in this project yet"' : "") + ">" + TYPE_NAME[t] + "</button>"; }).join("") + "</div>" +
       (hidden.length ? '<p class="e-sub">Hidden blocks</p><div class="e-list">' + hidden.map(function (x) { return '<button type="button" data-show="' + x[1] + '">' + esc(TYPE_NAME[x[0].type] + " " + (x[1] + 1) + (x[0].heading || x[0].caption || x[0].src ? ": " + (x[0].heading || x[0].caption || x[0].src) : "")) + "<span>Show</span></button>"; }).join("") + "</div>" : "") +
-      '<p class="e-kind" style="margin-top:16px">New images are uploaded in the Site manager for now.</p>';
+      '<p class="e-sub">Images from your computer</p><div class="e-row"><button type="button" class="e-chip" data-upload data-tip="They become image blocks on this page">Upload images</button><input type="file" accept="image/*" multiple hidden data-upfile></div>';
+    var uf = $("[data-upfile]", fly); $("[data-upload]", fly).onclick = function () { uf.click(); }; uf.onchange = function () { upload(uf.files); uf.value = ""; };
     $$("[data-new]", fly).forEach(function (b) { b.onclick = function () {
       var at = typeof st.sel === "number" ? st.sel + 1 : blocks().length;
       change(function () { blocks().splice(at, 0, NEW[b.dataset.new]()); st.sel = at; }); drawSide(); drawFly(); scrollToSel();
@@ -627,6 +671,128 @@
     };
   }
   function flyHead(fly) { fly.innerHTML = '<h2 class="e-h">Page</h2>' + headFields(); wireHead(fly, drawFly); }
+
+  /* ---------- the site as a whole: projects and settings (the same on every page) ---------- */
+  /* a change to content/site.json made from any page; its undo is on the front page's stack */
+  function changeSite(fn, quiet, tag) {
+    var h = st.hist.front || (st.hist.front = { undo: [], redo: [] }), now = Date.now(), merge = tag && tag === lastTag && now - lastAt < 1200;
+    if (!merge) { h.undo.push(JSON.stringify(st.draft)); h.redo = []; }
+    lastTag = tag || ""; lastAt = now;
+    fn(st.draft); listSlugs(); keep(); status();
+    if (front()) { fixSel(); send(); drawSide(); }
+    if (!quiet) { drawPick(); drawFly(); }
+  }
+  function idOf(e) { return e.project || e.id || S.slugify(e.title || ""); }
+  function nameOf(e) { var id = idOf(e); return isLocal(e) ? st.titles[id] || id : e.title || (st.byId[id] || {}).title || id; }
+  /* a work taken off the site leaves the timeline, the groups, All projects, the shelf and the cards too */
+  function dropWork(d, id) {
+    function without(a) { return Array.isArray(a) ? a.filter(function (x) { return x !== id; }) : a; }
+    d.works = (d.works || []).filter(function (e) { return idOf(e) !== id; });
+    if (d.carousel) d.carousel = without(d.carousel);
+    var t = d.timeline;
+    if (t) {
+      t.items = (t.items || []).filter(function (it) { return it.work !== id; });
+      t.items.forEach(function (it) {
+        if (it.works) it.works = without(it.works);
+        if (it.page) { if (it.page.items) delete it.page.items[id]; if (it.page.sequence) it.page.sequence = without(it.page.sequence); }
+      });
+      if (t.all) { if (t.all.hide) t.all.hide = without(t.all.hide); if (t.all.items) delete t.all.items[id]; if (t.all.sequence) t.all.sequence = without(t.all.sequence); }
+    }
+    if (d.contents && d.contents.cards) d.contents.cards.forEach(function (c) { if (c.works) c.works = without(c.works); });
+  }
+  function flyProjects(fly) {
+    var works = st.draft.works || [];
+    fly.innerHTML = '<h2 class="e-h">Projects<small>' + works.length + '</small></h2>' +
+      '<div class="e-row"><button type="button" class="e-chip" data-newproj aria-pressed="false">New project</button></div><div data-newform hidden>' +
+      row("Title", inp("np-title", "", "Project title")) + row("Folder", inp("np-slug", "", "made from the title"), "Its address: project.html?p=folder. Small letters, digits and hyphens.") +
+      row("Category", inp("np-cat", "", "Competition")) + row("Year", inp("np-year", String(new Date().getFullYear()))) +
+      '<div class="e-row"><label></label><button type="button" class="e-chip" data-create>Create and open</button></div></div>' +
+      '<p class="e-sub">In the order of the work list</p><div class="e-works">' + works.map(function (e, i) {
+        var id = idOf(e), local = isLocal(e), here = local && st.page === id;
+        return '<div class="e-work' + (e.hidden ? " is-off" : "") + (here ? " is-here" : "") + '">' +
+          (local ? '<button type="button" class="e-work-name" data-open="' + attr(id) + '" data-tip="Open its page">' + esc(nameOf(e)) + "</button>" : '<span class="e-work-name" data-tip="' + (e.type === "repository" ? "A repository" : /^https?:/i.test(e.project || "") ? "A project kept elsewhere" : "A website") + '">' + esc(nameOf(e)) + "</span>") +
+          '<button type="button" class="e-x" data-up="' + i + '" data-tip="Earlier" aria-label="Earlier"' + (i ? "" : " disabled") + ">&#8593;</button>" +
+          '<button type="button" class="e-x" data-down="' + i + '" data-tip="Later" aria-label="Later"' + (i < works.length - 1 ? "" : " disabled") + ">&#8595;</button>" +
+          '<button type="button" class="e-x" data-eye="' + i + '" data-tip="' + (e.hidden ? "Show on the site" : "Hide from the site") + '" aria-label="Hide or show">' + (e.hidden ? "&#9675;" : "&#9679;") + "</button>" +
+          '<button type="button" class="e-x" data-rm="' + i + '" data-tip="Remove" aria-label="Remove">&#215;</button></div>';
+      }).join("") + "</div>" +
+      '<p class="e-kind" style="margin-top:14px">Websites and repositories are added in the Site manager for now.</p>';
+    var form = $("[data-newform]", fly), title = $('[data-f="np-title"]', fly), slug = $('[data-f="np-slug"]', fly), typed = false;
+    $("[data-newproj]", fly).onclick = function () { form.hidden = !form.hidden; this.setAttribute("aria-pressed", String(!form.hidden)); if (!form.hidden) title.focus(); };
+    title.oninput = function () { if (!typed) slug.value = S.slugify(title.value); };
+    slug.oninput = function () { typed = true; };
+    $("[data-create]", fly).onclick = function () {
+      var t = title.value.trim(), s = S.slugify(slug.value || t);
+      if (!t) return toast("Give the project a title.");
+      if (!s || works.some(function (e) { return idOf(e) === s; }) || st.removed[s]) return toast("That folder name is taken or empty. Choose another.");
+      var p = { title: t, subtitle: "", category: $('[data-f="np-cat"]', fly).value.trim(), year: $('[data-f="np-year"]', fly).value.trim(), intro: "", blocks: [] };
+      Object.keys(p).forEach(function (k) { if (p[k] === "" && k !== "intro") delete p[k]; });
+      st.proj[s] = { live: null, draft: p }; st.files[s] = []; st.titles[s] = t;
+      changeSite(function (d) { d.works = d.works || []; d.works.push({ project: s }); }, true);
+      drawPick(); open(s); toast("Created. Add text and images, then Save.");
+    };
+    $$("[data-open]", fly).forEach(function (b) { b.onclick = function () { if (b.dataset.open !== st.page) open(b.dataset.open); }; });
+    function mv(i, to) { changeSite(function (d) { var m = d.works.splice(i, 1)[0]; d.works.splice(to, 0, m); }); }
+    $$("[data-up]", fly).forEach(function (b) { b.onclick = function () { mv(+b.dataset.up, +b.dataset.up - 1); }; });
+    $$("[data-down]", fly).forEach(function (b) { b.onclick = function () { mv(+b.dataset.down, +b.dataset.down + 1); }; });
+    $$("[data-eye]", fly).forEach(function (b) { b.onclick = function () { changeSite(function (d) { var e = d.works[+b.dataset.eye]; if (e.hidden) delete e.hidden; else e.hidden = true; }); }; });
+    $$("[data-rm]", fly).forEach(function (b) { b.onclick = function () {
+      if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.innerHTML = "?"; b.setAttribute("data-tip", "Click again to remove it from the site"); setTimeout(function () { if (b.isConnected) { b.dataset.sure = ""; b.innerHTML = "&#215;"; } }, 3000); return; }
+      var e = works[+b.dataset.rm], id = idOf(e), local = isLocal(e), wasNew = local && st.proj[id] && !st.proj[id].live;
+      if (local && st.page === id) open("front");
+      changeSite(function (d) { dropWork(d, id); });
+      if (local) {
+        if (!wasNew) st.removed[id] = true;   // its folder is deleted when you save
+        delete st.proj[id]; Object.keys(st.blobs).forEach(function (k) { if (k.split("/")[1] === id) { Blobs.del(k); delete st.blobs[k]; delete st.blobUrls[k]; } });
+        keep(); status();
+      }
+      toast("Removed from the site" + (local && !wasNew ? "; its folder goes when you save" : "") + ".");
+    }; });
+  }
+  function flySite(fly) {
+    var d = st.draft, nav = d.nav || [];
+    fly.innerHTML = '<h2 class="e-h">Site</h2><p class="e-sub">Texts</p>' +
+      row("Name", inp("s-name", d.name)) + row("Tagline", inp("s-tagline", d.tagline), "In the browser tab and for search engines") + row("Footer", inp("s-footer", d.footer)) +
+      '<div class="e-row is-top"><label data-tip="The text at the foot of the pages; **bold** and [links](https://..) work">About</label>' + area("s-about", d.about, 5) + "</div>" +
+      '<p class="e-sub">Top bar</p>' +
+      nav.map(function (n, i) { return '<div class="e-pair"><input class="e-in" data-nav="' + i + ':label" value="' + attr(n.label) + '" placeholder="Label"><input class="e-in" data-nav="' + i + ':href" value="' + attr(n.href) + '" placeholder="https://"><button type="button" class="e-x" data-nav-x="' + i + '" aria-label="Remove">&#215;</button></div>'; }).join("") +
+      '<div class="e-row"><button type="button" class="e-chip" data-nav-add>Add a link</button></div>';
+    function chrome() { try { if (fwin && fwin.Site) fwin.Site.renderChrome(st.draft); } catch (e) {} }
+    ["name", "tagline", "footer", "about"].forEach(function (k) { onText(fly, "s-" + k, function (v) { changeSite(function (x) { if (v.trim() || k === "name") x[k] = v; else delete x[k]; }, true, "site" + k); chrome(); }); });
+    $$("[data-nav]", fly).forEach(function (el) { el.oninput = function () { var at = el.dataset.nav.split(":"); changeSite(function (x) { x.nav[+at[0]][at[1]] = el.value; }, true, "nav" + el.dataset.nav); chrome(); }; });
+    $$("[data-nav-x]", fly).forEach(function (b) { b.onclick = function () { changeSite(function (x) { x.nav.splice(+b.dataset.navX, 1); }); chrome(); }; });
+    $("[data-nav-add]", fly).onclick = function () { changeSite(function (x) { x.nav = x.nav || []; x.nav.push({ label: "Label", href: "https://" }); }); chrome(); };
+  }
+
+  /* images from the computer: made into WebP in the browser (as the Site manager does), kept
+     until saved, and put on the page as image blocks */
+  function toWebp(file) {
+    if (/\.(gif|svg|webp)$/i.test(file.name)) return Promise.resolve(file);
+    return createImageBitmap(file).then(function (bm) {
+      var k = Math.min(1, 4000 / Math.max(bm.width, bm.height)), cv = document.createElement("canvas");
+      cv.width = Math.round(bm.width * k); cv.height = Math.round(bm.height * k); cv.getContext("2d").drawImage(bm, 0, 0, cv.width, cv.height);
+      return new Promise(function (ok, no) { cv.toBlob(function (b) { if (b) ok(b); else no(new Error("could not convert")); }, "image/webp", 0.9); });
+    });
+  }
+  function upload(list) {
+    var slug = st.page, files = st.files[slug] = st.files[slug] || [], names = [], jobs = [];
+    [].forEach.call(list, function (file) {
+      if (!/^image\//.test(file.type)) return;
+      var keepExt = /\.(gif|svg|webp)$/i.test(file.name), base = S.slugify(file.name.replace(/\.[^.]+$/, "")) || "image", ext = keepExt ? file.name.match(/\.[^.]+$/)[0].toLowerCase() : ".webp", name = base + ext, n = 2;
+      while (files.indexOf(name) > -1 || names.indexOf(name) > -1) name = base + "-" + n++ + ext;
+      names.push(name);
+      jobs.push(toWebp(file).then(function (blob) { var path = "projects/" + slug + "/" + name; st.blobs[path] = blob; st.blobUrls[path] = URL.createObjectURL(blob); return Blobs.put(path, blob).then(function () { return name; }); }).catch(function () { return null; }));
+    });
+    if (!jobs.length) return;
+    toast("Preparing " + jobs.length + (jobs.length > 1 ? " images" : " image") + "...");
+    Promise.all(jobs).then(function (done) {
+      done = done.filter(Boolean); if (slug !== st.page || !done.length) return;
+      done.forEach(function (n) { files.push(n); }); files.sort();
+      var at = typeof st.sel === "number" ? st.sel + 1 : blocks().length;
+      change(function () { done.forEach(function (n, i) { blocks().splice(at + i, 0, { type: "image", src: n }); }); st.sel = at; });
+      scrollToSel(); toast(done.length + (done.length > 1 ? " images" : " image") + " added. Images are saved with the zip.");
+    });
+  }
 
   /* ---------- small builders for the panels ---------- */
   function attr(t) { return esc(t).replace(/'/g, "&#39;"); }
@@ -684,7 +850,7 @@
     var fly = $("[data-fly]"); fly.hidden = !st.fly;
     $$("[data-fly-open]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.flyOpen === st.fly)); });
     if (!st.fly) return;
-    (front() ? { add: flyAdd, look: flyLook, page: flyPage } : { add: flyBlocks, look: flyColours, page: flyHead })[st.fly](fly);
+    (st.fly === "projects" ? flyProjects : st.fly === "site" ? flySite : (front() ? { add: flyAdd, look: flyLook, page: flyPage } : { add: flyBlocks, look: flyColours, page: flyHead })[st.fly])(fly);
   }
   function insertAt() { return st.sel != null ? st.sel + 1 : items().length; }
   function flyAdd(fly) {
@@ -744,17 +910,25 @@
 
   /* ---------- save ---------- */
   function save() {
-    if (!changed()) return;
+    if (!changed() && !Object.keys(st.removed).length) return;
     var json = [], names = [], slugs = changedSlugs();
-    if (siteChanged()) { json.push({ path: "content/site.json", base: st.site, mine: st.draft, why: "Front page: timeline" }); names.push("timeline"); }
-    slugs.forEach(function (s) { json.push({ path: "projects/" + s + "/project.json", base: st.proj[s].live, mine: st.proj[s].draft, why: "The page of " + st.titles[s] }); names.push(st.titles[s] + " page"); });
+    if (siteChanged()) {
+      var part = { timeline: "timeline", covers: "timeline", works: "projects", carousel: "projects", contents: "projects", name: "site texts", tagline: "site texts", about: "site texts", footer: "site texts", nav: "top bar" }, parts = [];
+      KEYS.forEach(function (k) { if (JSON.stringify(st.site[k]) !== JSON.stringify(st.draft[k]) && parts.indexOf(part[k]) < 0) parts.push(part[k]); });
+      json.push({ path: "content/site.json", base: st.site, mine: st.draft, why: "Site: " + parts.join(", ") }); names = names.concat(parts);
+    }
+    slugs.filter(function (s) { return st.slugs.indexOf(s) > -1; }).forEach(function (s) { json.push({ path: "projects/" + s + "/project.json", base: st.proj[s].live, mine: st.proj[s].draft, why: (st.proj[s].live ? "The page of " : "New project: ") + st.titles[s] }); names.push(st.titles[s] + " page"); });
+    var files = blobPaths().map(function (p) { return { path: p, blob: st.blobs[p], why: "New image" }; });
+    var gone = Object.keys(st.removed).filter(function (s) { return st.removed[s] && st.slugs.indexOf(s) < 0; });
+    if (files.length) names.push(files.length + (files.length > 1 ? " images" : " image"));
     var dashes = json.some(function (f) { return /[\u2013\u2014]/.test(Repo.pretty(f.path === "content/site.json" ? f.mine.timeline || {} : f.mine)); });
     Repo.save({
-      tool: "editor", title: "Save changes", message: "Editor: " + names.join(", "), json: json,
+      tool: "editor", title: "Save changes", message: "Editor: " + names.join(", "), json: json, files: files, remove: gone.map(function (s) { return "projects/" + s; }),
       notes: dashes ? ["Some text has long dashes (en or em). The writing rule is commas, semicolons, parentheses or periods."] : [],
       done: function (res) {
         var site = res.json["content/site.json"]; if (site) { st.site = clone(site); st.draft = clone(site); }
         slugs.forEach(function (s) { var p = res.json["projects/" + s + "/project.json"]; if (p) st.proj[s] = { live: clone(p), draft: clone(p) }; });
+        files.forEach(function (f) { delete st.blobs[f.path]; delete st.blobUrls[f.path]; }); Blobs.clear(); st.removed = {};
         st.hist = {}; st.saved = {}; keep(); status(); send(); drawSide(); drawFly();
       }
     });
