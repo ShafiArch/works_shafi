@@ -25,5 +25,8 @@
       "src": "01.webp",
       "alt": "Ground floor plan among the trees, with views of the house"
     }
-  ]
+  ],
+  "look": {
+    "bg": "#ffffff"
+  }
 }

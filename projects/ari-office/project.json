@@ -21,5 +21,8 @@
       "src": "01.webp",
       "alt": "Office plan and interior view"
     }
-  ]
+  ],
+  "look": {
+    "bg": "#ffffff"
+  }
 }
