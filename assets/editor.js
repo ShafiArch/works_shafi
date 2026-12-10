@@ -1,15 +1,20 @@
 /* The editor (editor.html): the page itself is the workspace.
 
-   Slice 1, the front page timeline:
-     click an item to select it; a small toolbar appears above it (move, duplicate, hide, delete)
-     double click a title, a line or the page heading to type in place (Enter keeps, Esc cancels)
-     drag an item sideways to reorder, up or down to change the length of its line
-     the right panel holds the selected item's settings; the left rail opens Add, Look and Page
+   Click a thing on the page to select it; a small toolbar appears on it (move, duplicate,
+   hide, delete). Double click a text to type in place (Enter keeps, Esc cancels). Drag to
+   move. The right panel holds the selected thing's settings; the left rail opens Add, Look
+   and Page. The top bar picks the page: the front page (the timeline) or a project page.
 
-   It shows index.html?front=timeline&preview=1 in a frame and talks to it with the same
-   messages as the layout editor (front.js: works-front, works-front-pick). The frame is the
-   same origin, so selection marks, the toolbar and in place typing are done in its document.
-   Saving goes through Repo.save (Commit on GitHub, or the zip), only content/site.json. */
+   Front page: index.html?front=timeline&preview=1 in a frame, with front.js's messages
+   (works-front, works-front-pick). Dragging an item sideways reorders it, up or down sets
+   the length of its line.
+   Project page: project.html?p=<folder>&preview=1, with project.js's messages (works-layout,
+   works-layout-pick). The header, the introduction and every block can be selected; blocks
+   are dragged into a new place; Look sets the page's own colours.
+
+   The frame is the same origin, so selection marks, the toolbar and typing in place are
+   done in its document. Saving goes through Repo.save (Commit on GitHub, or the zip):
+   content/site.json and each changed projects/<folder>/project.json. */
 (function () {
   "use strict";
   var S = window.Site, Repo = window.Repo, TL = window.Timeline;
@@ -28,7 +33,8 @@
   };
   Object.keys(ICON).forEach(function (k) { ICON[k] = ICON[k].replace(/\.500/g, ".5"); });
 
-  var st = { site: null, draft: null, works: [], byId: {}, sel: null, undo: [], redo: [], device: "full", fly: "", ready: false, editing: false };
+  var st = { site: null, draft: null, works: [], byId: {}, sel: null, hist: {}, device: "full", fly: "", ready: false, editing: false,
+    page: "front", proj: {}, files: {}, slugs: [], titles: {}, picking: false, saved: null };
   var frame = $("[data-page]"), fdoc = null, fwin = null, bar = null, sendT = null;
 
   /* ---------- load ---------- */
@@ -37,15 +43,21 @@
     return S.loadSite(site);
   }).then(function (r) {
     st.works = r.works; r.works.forEach(function (w) { st.byId[w.id] = w; });
+    (st.site.works || []).forEach(function (e) { if (e && typeof e.project === "string" && !/^https?:/i.test(e.project)) { st.slugs.push(e.project); st.titles[e.project] = (st.byId[e.project] || {}).title || e.project; } });
     var saved = null; try { saved = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); } catch (e) {}
+    st.saved = saved || {};
+    if (saved) st.device = saved.device || "full";
     if (!saved || !saved.site) return "";
-    st.device = saved.device || "full";
     if (saved.base && Repo.pretty(saved.base) === Repo.pretty(st.site)) { st.draft = saved.site; return ""; }
     // the site moved on since this draft: keep only what the draft itself changed
     return (saved.base ? Promise.resolve(saved.base) : Repo.findBase("content/site.json", saved.site)).then(function (b) {
       if (!b) { st.draft = saved.site; return ""; }
       st.draft = Repo.rebase(b, saved.site, st.site).value; return "Your unsaved changes are back, over the newest version";
     });
+  }).then(function (note) {
+    // projects with unsaved changes from an earlier visit are read now, so Save knows about them
+    var waiting = Object.keys(st.saved.proj || {}).filter(function (s) { return st.slugs.indexOf(s) > -1; });
+    return Promise.all(waiting.map(function (s) { return loadProj(s).catch(function () {}); })).then(function () { return note; });
   }).then(function (note) {
     start(); if (note) toast(note);
   }).catch(function (err) {
@@ -55,27 +67,48 @@
   function T() { st.draft.timeline = st.draft.timeline || {}; st.draft.timeline.items = st.draft.timeline.items || []; return st.draft.timeline; }
   function items() { return T().items; }
   function item() { return st.sel == null ? null : items()[st.sel] || null; }
-  function changed() { return KEYS.some(function (k) { return JSON.stringify(st.site[k]) !== JSON.stringify(st.draft[k]); }); }
-  function keep() { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(changed() ? { site: st.draft, base: st.site, device: st.device } : { device: st.device })); } catch (e) {} }
+  function front() { return st.page === "front"; }
+  function P() { return st.proj[st.page].draft; }
+  function doc() { return front() ? st.draft : P(); }
+  function H() { return st.hist[st.page] || (st.hist[st.page] = { undo: [], redo: [] }); }
+  function siteChanged() { return KEYS.some(function (k) { return JSON.stringify(st.site[k]) !== JSON.stringify(st.draft[k]); }); }
+  function projChanged(s) { var p = st.proj[s]; return !!p && JSON.stringify(p.live) !== JSON.stringify(p.draft); }
+  function changedSlugs() { return Object.keys(st.proj).filter(projChanged); }
+  function changed() { return siteChanged() || changedSlugs().length > 0; }
+  function pageChanged() { return front() ? siteChanged() : projChanged(st.page); }
+  function keep() {
+    var o = { device: st.device, page: st.page, proj: {} };
+    if (siteChanged()) { o.site = st.draft; o.base = st.site; }
+    // drafts of projects not opened in this visit stay as they were
+    Object.keys(st.saved.proj || {}).forEach(function (s) { if (!st.proj[s]) o.proj[s] = st.saved.proj[s]; });
+    changedSlugs().forEach(function (s) { o.proj[s] = { draft: st.proj[s].draft, base: st.proj[s].live }; });
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify(o)); } catch (e) {}
+  }
 
   /* every change goes through here: one undo step, the page redrawn, the panels in step.
      quiet: the panel that made the change keeps its fields (no redraw under the cursor). */
   var lastTag = "", lastAt = 0;
   function change(fn, tag, quiet) {
     var now = Date.now(), merge = tag && tag === lastTag && now - lastAt < 1200;   // one drag of a slider, one step
-    if (!merge) { st.undo.push(JSON.stringify(st.draft)); if (st.undo.length > 200) st.undo.shift(); st.redo = []; }
+    var h = H();
+    if (!merge) { h.undo.push(JSON.stringify(doc())); if (h.undo.length > 200) h.undo.shift(); h.redo = []; }
     lastTag = tag || ""; lastAt = now;
-    fn(st.draft);
+    fn(doc());
     after(quiet);
   }
   function after(quiet) { keep(); status(); send(); if (!quiet) { drawSide(); drawFly(); } }
-  function undo() { if (!st.undo.length) return; st.redo.push(JSON.stringify(st.draft)); st.draft = JSON.parse(st.undo.pop()); lastTag = ""; fixSel(); after(); }
-  function redo() { if (!st.redo.length) return; st.undo.push(JSON.stringify(st.draft)); st.draft = JSON.parse(st.redo.pop()); lastTag = ""; fixSel(); after(); }
-  function fixSel() { if (st.sel != null && !items()[st.sel]) st.sel = null; }
+  function setDoc(v) { if (front()) st.draft = v; else st.proj[st.page].draft = v; }
+  function undo() { var h = H(); if (!h.undo.length) return; h.redo.push(JSON.stringify(doc())); setDoc(JSON.parse(h.undo.pop())); lastTag = ""; fixSel(); after(); }
+  function redo() { var h = H(); if (!h.redo.length) return; h.undo.push(JSON.stringify(doc())); setDoc(JSON.parse(h.redo.pop())); lastTag = ""; fixSel(); after(); }
+  function fixSel() {
+    if (st.sel == null) return;
+    if (front() ? !items()[st.sel] : typeof st.sel === "number" && !(P().blocks || [])[st.sel]) st.sel = null;
+  }
   function status() {
-    $("[data-status]").textContent = changed() ? "Unsaved changes" : "Saved";
-    $("[data-undo]").disabled = !st.undo.length; $("[data-redo]").disabled = !st.redo.length;
-    $("[data-revert]").disabled = !changed(); $("[data-save]").disabled = !changed();
+    var n = changedSlugs().length + (siteChanged() ? 1 : 0), h = H();
+    $("[data-status]").textContent = n ? "Unsaved changes" + (n > 1 ? " on " + n + " pages" : "") : "Saved";
+    $("[data-undo]").disabled = !h.undo.length; $("[data-redo]").disabled = !h.redo.length;
+    $("[data-revert]").disabled = !pageChanged(); $("[data-save]").disabled = !changed();
   }
   function toast(msg, bad) { if (Repo.toast) return Repo.toast(msg, bad); }
 
@@ -93,17 +126,51 @@
     $("[data-revert]").onclick = function () {
       if (this.dataset.sure !== "1") { var b = this; b.dataset.sure = "1"; b.textContent = "Sure?"; setTimeout(function () { b.dataset.sure = ""; b.textContent = "Revert"; }, 3000); return; }
       this.dataset.sure = ""; this.textContent = "Revert";
-      change(function (d) { KEYS.forEach(function (k) { if (st.site[k] === undefined) delete d[k]; else d[k] = clone(st.site[k]); }); }); st.sel = null; drawSide(); send();
+      st.sel = null;
+      if (front()) change(function (d) { KEYS.forEach(function (k) { if (st.site[k] === undefined) delete d[k]; else d[k] = clone(st.site[k]); }); });
+      else { var live = st.proj[st.page].live; change(function (d) { Object.keys(d).forEach(function (k) { delete d[k]; }); Object.keys(live).forEach(function (k) { d[k] = clone(live[k]); }); }); }
     };
+    var pick = $("[data-pick]");
+    pick.innerHTML = '<option value="front">Front page</option><optgroup label="Project pages">' + st.slugs.map(function (s) { return '<option value="' + attr(s) + '">' + esc(st.titles[s]) + "</option>"; }).join("") + "</optgroup>";
+    pick.onchange = function () { open(pick.value); };
     document.addEventListener("keydown", keys);
     window.addEventListener("message", function (e) {
       if (e.origin !== location.origin || !e.data) return;
-      if (e.data.type === "works-front-ready") { st.ready = true; hook(); send(); }
-      if (e.data.type === "works-front-pick" && e.data.view === "front") select(e.data.index);
+      if (e.data.type === "works-front-ready" && front()) { st.ready = true; hook(); send(); }
+      if (e.data.type === "works-front-pick" && e.data.view === "front" && front() && e.data.index !== st.sel) select(e.data.index);
+      if (e.data.type === "works-layout-ready" && !front()) { st.ready = true; hook(); send(); }
+      if (e.data.type === "works-layout-pick" && !front() && !st.picking) { var i = e.data.index; i = i === "header" || i === "intro" ? i : +i; if (i !== st.sel) select(i); }
     });
-    frame.src = "index.html?front=timeline&preview=1";
-    fit(); status(); drawSide();
+    var ask = new URLSearchParams(location.search).get("p"), first = st.slugs.indexOf(ask) > -1 ? ask : st.slugs.indexOf(st.saved.page) > -1 ? st.saved.page : "front";
+    fit(); open(first);
   }
+  /* the page to work on: the front page, or one project (its file is read on first use) */
+  function open(page) {
+    st.ready = false; st.sel = null; st.fly = ""; st.editing = false; st.picking = false; fdoc = null; bar = null;
+    $("[data-pick]").value = page;
+    if (page === "front") { st.page = page; show(); return; }
+    loadProj(page).then(function () { st.page = page; show(); }).catch(function (err) { toast("Could not open that project (" + err.message + ").", true); $("[data-pick]").value = st.page; });
+  }
+  function loadProj(page) {
+    if (st.proj[page]) return Promise.resolve();
+    return Repo.read("projects/" + page + "/project.json").then(function (t) {
+      if (t == null) throw new Error("not found");
+      var live = JSON.parse(t), sv = (st.saved.proj || {})[page], draft = clone(live);
+      // an unsaved draft from an earlier visit: only its own changes, over the version on GitHub now
+      if (sv && sv.draft) draft = sv.base && Repo.pretty(sv.base) !== Repo.pretty(live) ? Repo.rebase(sv.base, sv.draft, live).value : sv.draft;
+      st.proj[page] = { live: live, draft: draft };
+      return Repo.list("projects/" + page + "/").then(function (paths) {
+        st.files[page] = (paths || []).map(function (x) { return x.replace("projects/" + page + "/", ""); }).filter(function (n) { return n.indexOf("/") < 0 && /\.(webp|png|jpe?g|gif|avif|svg)$/i.test(n); }).sort();
+      }).catch(function () { st.files[page] = []; });
+    });
+  }
+  function show() {
+    history.replaceState(null, "", front() ? location.pathname : "?p=" + encodeURIComponent(st.page));
+    $$("[data-fly-open]").forEach(function (b) { b.setAttribute("data-tip", TIPS[front() ? 0 : 1][b.dataset.flyOpen]); });
+    frame.src = front() ? "index.html?front=timeline&preview=1" : "project.html?p=" + encodeURIComponent(st.page) + "&preview=1";
+    keep(); status(); drawSide(); drawFly();
+  }
+  var TIPS = [{ add: "Add to the timeline", look: "Look: circles and lines", page: "Page: heading, order, spacing" }, { add: "Add a block", look: "Look: the page's colours", page: "Page: title, introduction, facts" }];
   function fit() {
     var d = DEVICES.filter(function (x) { return x[0] === st.device; })[0] || DEVICES[0], f = $("[data-frame]");
     f.style.width = d[2] ? d[2] + "px" : "100%"; f.classList.toggle("is-device", !!d[2]);
@@ -112,27 +179,38 @@
   function send() {
     if (!st.ready) return;
     clearTimeout(sendT);
-    sendT = setTimeout(function () { frame.contentWindow.postMessage({ type: "works-front", site: st.draft, front: "timeline", select: st.sel, view: "front" }, location.origin); }, 20);
+    sendT = setTimeout(function () {
+      var w = frame.contentWindow;
+      if (front()) w.postMessage({ type: "works-front", site: st.draft, front: "timeline", select: st.sel, view: "front" }, location.origin);
+      else { w.postMessage({ type: "works-layout", project: P() }, location.origin); w.postMessage({ type: "works-layout-select", index: st.sel == null ? "" : st.sel }, location.origin); }
+    }, 20);
   }
   function select(k, quiet) {
-    st.sel = k == null || !items()[k] ? null : k;
-    if (st.ready) frame.contentWindow.postMessage({ type: "works-front-select", index: st.sel == null ? -1 : st.sel }, location.origin);
+    if (front()) st.sel = k == null || !items()[k] ? null : k;
+    else st.sel = k === "header" || k === "intro" ? k : typeof k === "number" && (P().blocks || [])[k] ? k : null;
+    if (st.ready) frame.contentWindow.postMessage(front() ? { type: "works-front-select", index: st.sel == null ? -1 : st.sel } : { type: "works-layout-select", index: st.sel == null ? "" : st.sel }, location.origin);
     placeBar(); if (!quiet) drawSide();
   }
+  function hasSel() { return front() ? !!item() : typeof st.sel === "number"; }
   function keys(e) {
     var inField = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || "") || st.editing;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { if (inField) return; e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
     if (inField) return;
-    if (e.key === "Escape") { if (st.fly) { st.fly = ""; drawFly(); } else select(null); }
-    if ((e.key === "Delete" || e.key === "Backspace") && item()) { e.preventDefault(); act("delete"); }
-    if (e.key === "ArrowLeft" && item()) { e.preventDefault(); act("left"); }
-    if (e.key === "ArrowRight" && item()) { e.preventDefault(); act("right"); }
+    if (e.key === "Escape") {
+      if (st.picking) { st.picking = false; if (fdoc) fdoc.body.classList.remove("ed-pick"); st.fly = "look"; drawFly(); }
+      else if (st.fly) { st.fly = ""; drawFly(); } else select(null);
+    }
+    if (!hasSel()) return;
+    if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); act("delete"); }
+    if (e.key === (front() ? "ArrowLeft" : "ArrowUp")) { e.preventDefault(); act("left"); }
+    if (e.key === (front() ? "ArrowRight" : "ArrowDown")) { e.preventDefault(); act("right"); }
   }
 
   /* things done to the selected item, from the toolbar, the panel or the keyboard */
   function listed() { var o = T().order; return o !== "newest" && o !== "oldest"; }
   function visibleNeighbour(k, dir) { var a = items(); for (var i = k + dir; i >= 0 && i < a.length; i += dir) if (!a[i].hidden) return i; return -1; }
   function act(what) {
+    if (!front()) return actBlock(what);
     var k = st.sel, a = items(); if (k == null || !a[k]) return;
     if (what === "left" || what === "right") {
       var me = a[k];
@@ -164,14 +242,19 @@
     ".is-front-preview .tl-item{cursor:grab;touch-action:none;-webkit-user-drag:none;user-select:none}.is-front-preview .tl-item [contenteditable]{user-select:text}.is-front-preview .tl-item.is-selected{outline-offset:6px}" +
     ".is-front-preview [data-ed]{cursor:text;border-radius:3px}.is-front-preview [data-ed]:hover{box-shadow:0 0 0 1px var(--accent)}" +
     ".is-front-preview [data-ed][contenteditable]{box-shadow:0 0 0 2px var(--accent);outline:0;background:var(--bg);-webkit-line-clamp:unset;overflow:visible;display:block;white-space:normal;min-width:2ch;position:relative;z-index:5}" +
-    ".ed-drop{position:absolute;z-index:998;width:2px;background:var(--accent);border-radius:2px;pointer-events:none}.ed-dragging{opacity:.55}.ed-dragging *{pointer-events:none}" +
+    ".ed-drop{position:absolute;z-index:998;min-width:2px;min-height:2px;background:var(--accent);border-radius:2px;pointer-events:none}" +
+    ".is-preview .p-cell[data-block]{cursor:grab;-webkit-user-drag:none;user-select:none}.is-preview .p-cell[data-block] img,.is-preview .p-cell[data-block] a{-webkit-user-drag:none}" +
+    ".is-preview [data-ed]{cursor:text;border-radius:3px}.is-preview [data-ed]:hover{box-shadow:0 0 0 1px var(--accent)}" +
+    ".is-preview [data-ed][contenteditable]{box-shadow:0 0 0 2px var(--accent);outline:0;user-select:text;min-width:2ch}" +
+    ".is-preview [data-ed-long]{cursor:text}body.ed-pick,body.ed-pick *{cursor:crosshair!important}" +
+    ".ed-dragging{opacity:.55}.ed-dragging *{pointer-events:none}" +
     "body.ed-busy,body.ed-busy *{cursor:grabbing!important;user-select:none}";
   function hook() {
     fwin = frame.contentWindow; fdoc = frame.contentDocument;
     if (fdoc.getElementById("ed-style")) return;
     var s = fdoc.createElement("style"); s.id = "ed-style"; s.textContent = CSS; fdoc.head.appendChild(s);
     bar = fdoc.createElement("div"); bar.className = "ed-bar"; bar.hidden = true;
-    bar.innerHTML = [["left", "&#8592;", "Move left"], ["right", "&#8594;", "Move right"], 0, ["duplicate", "&#10697;", "Duplicate"], ["hide", "&#9676;", "Hide"], ["delete", "&#215;", "Delete"]].map(function (b) {
+    bar.innerHTML = [front() ? ["left", "&#8592;", "Move left"] : ["left", "&#8593;", "Move up"], front() ? ["right", "&#8594;", "Move right"] : ["right", "&#8595;", "Move down"], 0, ["duplicate", "&#10697;", "Duplicate"], ["hide", "&#9676;", "Hide"], ["delete", "&#215;", "Delete"]].map(function (b) {
       return b ? '<button type="button" data-act="' + b[0] + '" data-tip="' + b[2] + '" aria-label="' + b[2] + '">' + b[1] + "</button>" : "<i></i>";
     }).join("");
     fdoc.body.appendChild(bar);
@@ -183,46 +266,92 @@
     fdoc.addEventListener("dblclick", typeIn);
     fdoc.addEventListener("pointerdown", grab);
     fdoc.addEventListener("dragstart", function (e) { e.preventDefault(); });   // items are links: no browser link dragging
-    fdoc.addEventListener("click", function (e) { if (!e.target.closest(".tl-item, .ed-bar, [contenteditable]")) select(null); });
+    fdoc.addEventListener("click", function (e) { if (st.picking) return pickColour(e); if (st.dragged) return; if (!e.target.closest(".tl-item, [data-block], .ed-bar, [contenteditable]")) select(null); }, true);
+    fwin.addEventListener("scroll", placeBar, { passive: true });
     fdoc.addEventListener("keydown", function (e) { if (!st.editing) keys(e); });
     sync();
   }
   /* marks what can be typed into, and puts the toolbar on the selected item */
   function sync() {
     if (!fdoc || st.editing) return;
-    $$(".tl-head h1, .tl-head-text > p, .tl-item .tl-title, .tl-item .tl-lines > span", fdoc).forEach(function (el) { el.setAttribute("data-ed", ""); });
+    var short = front() ? ".tl-head h1, .tl-head-text > p, .tl-item .tl-title, .tl-item .tl-lines > span"
+      : ".p-title, .p-sub, .p-meta dt, .p-meta dd, .blk-image figcaption, .blk-gallery figcaption, .blk-video figcaption, .blk-caption, .blk-text h2, .blk-links h2, .blk-quote p, .blk-quote cite";
+    $$(short, fdoc).forEach(function (el) { el.setAttribute("data-ed", ""); });
+    if (!front()) $$(".p-intro, .blk-text .prose", fdoc).forEach(function (el) { el.setAttribute("data-ed-long", ""); });
     placeBar();
   }
-  function selEl() { return st.sel == null || !fdoc ? null : fdoc.querySelector('.tl-item[data-k="' + st.sel + '"]'); }
+  function selEl() {
+    if (st.sel == null || !fdoc) return null;
+    return front() ? fdoc.querySelector('.tl-item[data-k="' + st.sel + '"]') : fdoc.querySelector('[data-block="' + st.sel + '"]');
+  }
   function placeBar() {
-    if (!bar) return;
-    var el = selEl(); bar.hidden = !el || st.editing; if (bar.hidden) return;
-    var dot = el.querySelector(".tl-dot") || el, r = dot.getBoundingClientRect();
-    var x = r.left + r.width / 2 + fwin.scrollX, y = r.top + fwin.scrollY - 10, half = 82, w = fdoc.documentElement.clientWidth;
-    bar.style.left = Math.max(half + 6, Math.min(w - half - 6, x)) + "px"; bar.style.top = Math.max(34, y) + "px";
+    if (!bar || !fdoc) return;
+    var el = selEl(); bar.hidden = !el || st.editing || !hasSel(); if (bar.hidden) return;
+    var half = 82, w = fdoc.documentElement.clientWidth, r, x, y;
+    if (front()) { r = (el.querySelector(".tl-dot") || el).getBoundingClientRect(); x = r.left + r.width / 2; y = r.top - 10; }
+    else { r = el.getBoundingClientRect(); x = r.left + r.width / 2; y = Math.max(r.top - 8, 40); if (r.bottom < 60) y = r.bottom; }   // stays in view on a tall block
+    bar.style.left = Math.max(half + 6, Math.min(w - half - 6, x)) + fwin.scrollX + "px"; bar.style.top = Math.max(34, y + fwin.scrollY) + "px";
   }
 
-  /* typing in place: the heading, the line under it, an item's title and lines */
+  /* typing in place. On the timeline: the heading, the line under it, an item's title and
+     lines. On a project page: the title, the line under it, the facts, captions, headings and
+     quotes. A text that takes **bold** or [links](..) shows its source while it is typed in. */
+  function fieldOf(el) {
+    if (front()) {
+      var it = el.closest(".tl-item"), k = it ? +it.dataset.k : null;
+      return { sel: it ? k : undefined, set: function (d, now) {
+        var t = d.timeline;
+        if (el.matches(".tl-head h1")) t.title = now;
+        else if (el.matches(".tl-head-text > p")) t.subtitle = now;
+        else if (el.matches(".tl-title")) setTitle(t.items[k], now);
+        else { var all = $$(".tl-lines > span", it).map(function (s) { return s === el ? now : s.textContent.trim(); }); t.items[k].lines = all.filter(Boolean); }
+      } };
+    }
+    function put(o, key) { return { raw: o[key] || "", set: function (d, now) { if (now) o[key] = now; else delete o[key]; } }; }
+    var p = P(), cell = el.closest(".p-cell[data-block]"), f;
+    if (el.matches(".p-title")) { f = put(p, "title"); f.sel = "header"; f.must = true; return f; }
+    if (el.matches(".p-sub")) { f = put(p, "subtitle"); f.sel = "header"; return f; }
+    if (el.matches(".p-meta dt, .p-meta dd")) {
+      var shown = (p.meta || []).filter(function (m) { return m && m[1]; }), m = shown[$$(".p-meta > div", fdoc).indexOf(el.parentNode)], at = el.tagName === "DT" ? 0 : 1;
+      if (!m) return null;
+      return { sel: "intro", raw: m[at] || "", must: true, set: function (d, now) { m[at] = now; } };
+    }
+    if (!cell) return null;
+    var b = p.blocks[+cell.dataset.block];
+    if (el.matches(".blk-gallery figcaption")) {
+      var n = $$(".blk-gallery figure", cell).indexOf(el.closest("figure"));
+      if (typeof b.items[n] === "string") b.items[n] = { src: b.items[n] };
+      f = put(b.items[n], "caption");
+    } else if (el.matches("figcaption, .blk-caption")) f = put(b, "caption");
+    else if (el.matches("h2")) f = put(b, "heading");
+    else if (el.matches(".blk-quote p")) { f = put(b, "text"); f.must = true; }
+    else if (el.matches("cite")) f = put(b, "by");
+    if (f) f.sel = +cell.dataset.block;
+    return f || null;
+  }
   function typeIn(e) {
-    var el = e.target.closest("[data-ed]"); if (!el || st.editing) return;
+    if (st.editing) return;
+    var long = !front() && e.target.closest("[data-ed-long]");
+    if (long && !e.target.closest("[data-ed]")) {   // a long text is typed in the panel, where its paragraphs and links stay whole
+      var blk = long.closest("[data-block]"); select(blk.dataset.block === "intro" ? "intro" : +blk.dataset.block);
+      var ta = $("[data-side] textarea"); if (ta) { ta.focus(); ta.select(); }
+      return;
+    }
+    var el = e.target.closest("[data-ed]"); if (!el) return;
+    var f = fieldOf(el); if (!f) return;
     e.preventDefault();
-    var it = el.closest(".tl-item"), k = it ? +it.dataset.k : null, was = el.textContent;
-    if (it) select(k, true);
+    var shownWas = el.innerHTML, was = f.raw != null ? f.raw : el.textContent;
+    if (f.sel !== undefined) select(f.sel, true);
     st.editing = true; placeBar();
+    if (f.raw != null) el.textContent = f.raw;
     el.setAttribute("contenteditable", "plaintext-only"); if (el.contentEditable !== "plaintext-only") el.setAttribute("contenteditable", "true");
     el.focus(); var rg = fdoc.createRange(); rg.selectNodeContents(el); var sl = fwin.getSelection(); sl.removeAllRanges(); sl.addRange(rg);
     function done(keepIt) {
       el.removeEventListener("blur", onBlur); el.removeEventListener("keydown", onKey);
       el.removeAttribute("contenteditable"); st.editing = false;
       var now = el.textContent.replace(/\s+/g, " ").trim();
-      if (!keepIt || now === was.trim()) { el.textContent = was; sync(); return; }
-      change(function (d) {
-        var t = d.timeline;
-        if (el.matches(".tl-head h1")) t.title = now;
-        else if (el.matches(".tl-head-text > p")) t.subtitle = now;
-        else if (el.matches(".tl-title")) setTitle(t.items[k], now);
-        else { var all = $$(".tl-lines > span", it).map(function (s) { return s === el ? now : s.textContent.trim(); }); t.items[k].lines = all.filter(Boolean); }
-      });
+      if (!keepIt || now === was.trim() || (f.must && !now)) { el.innerHTML = shownWas; sync(); drawSide(); return; }
+      change(function (d) { f.set(d, now); });
     }
     function onBlur() { done(true); }
     function onKey(ev) { ev.stopPropagation(); if (ev.key === "Enter") { ev.preventDefault(); el.blur(); } if (ev.key === "Escape") { ev.preventDefault(); done(false); } }
@@ -233,6 +362,7 @@
 
   /* dragging an item: sideways reorders it, up and down changes the length of its line */
   function grab(e) {
+    if (!front()) return grabBlock(e);
     var el = e.target.closest(".tl-item"); if (!el || st.editing || e.button || e.target.closest(".ed-bar")) return;
     var k = +el.dataset.k, x0 = e.clientX, y0 = e.clientY, mode = "", marker = null, target = null, drop0 = parseFloat(el.style.getPropertyValue("--drop")) || 0, dropNow = drop0;
     var size = parseFloat(el.style.getPropertyValue("--size")) || 82, kf = size / (SIZE_PX[items()[k].size] || 82);   // how much this screen scales the wide screen sizes
@@ -252,7 +382,7 @@
         [[r.left, o, "before"], [r.right, o, "after"]].forEach(function (c) { var d = Math.abs(ev.clientX - c[0]); if (!best || d < best.d) best = { d: d, el: c[1], side: c[2], r: r }; });
       });
       target = best;
-      if (best) { marker.style.left = (best.side === "before" ? best.r.left - 6 : best.r.right + 4) + fwin.scrollX + "px"; marker.style.top = best.r.top + fwin.scrollY + "px"; marker.style.height = Math.min(best.r.height, 260) + "px"; }
+      if (best) { marker.style.width = "2px"; marker.style.left = (best.side === "before" ? best.r.left - 6 : best.r.right + 4) + fwin.scrollX + "px"; marker.style.top = best.r.top + fwin.scrollY + "px"; marker.style.height = Math.min(best.r.height, 260) + "px"; }
     }
     function stop() {
       fdoc.removeEventListener("pointermove", move); fdoc.removeEventListener("pointerup", up); fdoc.removeEventListener("pointercancel", up);
@@ -262,7 +392,7 @@
       stop();
       if (mode) {   // a drag is not a click: swallow the click that may follow it, and nothing later
         var once = function (c) { c.stopPropagation(); c.preventDefault(); };
-        fdoc.addEventListener("click", once, true); setTimeout(function () { fdoc.removeEventListener("click", once, true); }, 60);
+        st.dragged = true; fdoc.addEventListener("click", once, true); setTimeout(function () { st.dragged = false; fdoc.removeEventListener("click", once, true); }, 60);
       }
       if (mode === "drop" && Math.round(dropNow) !== Math.round(drop0)) change(function (d) { d.timeline.items[k].drop = Math.round(dropNow / kf); });
       else if (mode === "order" && target) {
@@ -274,6 +404,229 @@
     }
     fdoc.addEventListener("pointermove", move); fdoc.addEventListener("pointerup", up); fdoc.addEventListener("pointercancel", up);
   }
+
+  /* ---------- project pages: blocks ---------- */
+  function blocks() { var p = P(); p.blocks = p.blocks || []; return p.blocks; }
+  function nextShown(k, dir) { var a = blocks(); for (var i = k + dir; i >= 0 && i < a.length; i += dir) if (a[i] && !a[i].hidden) return i; return -1; }
+  function actBlock(what) {
+    var k = st.sel, a = blocks(); if (typeof k !== "number" || !a[k]) return;
+    if (what === "left" || what === "right") {
+      var to = nextShown(k, what === "left" ? -1 : 1); if (to < 0) return;
+      change(function () { var m = a.splice(k, 1)[0]; a.splice(to, 0, m); st.sel = to; }); drawSide(); scrollToSel();
+    }
+    if (what === "duplicate") { change(function () { a.splice(k + 1, 0, clone(a[k])); st.sel = k + 1; }); drawSide(); }
+    if (what === "hide") { st.sel = null; change(function () { a[k].hidden = true; }); toast("Hidden. Add, Hidden blocks brings it back."); }
+    if (what === "delete") { st.sel = null; change(function () { a.splice(k, 1); }); toast("Block deleted. Ctrl+Z brings it back."); }
+  }
+  function scrollToSel() { setTimeout(function () { if (st.ready) frame.contentWindow.postMessage({ type: "works-layout-select", index: st.sel, scroll: true }, location.origin); }, 120); }
+
+  /* dragging a block to a new place: a line shows where it will land */
+  function grabBlock(e) {
+    var el = e.target.closest(".p-cell[data-block]"); if (!el || st.editing || st.picking || e.button || e.target.closest(".ed-bar")) return;
+    var k = +el.dataset.block, x0 = e.clientX, y0 = e.clientY, on = false, marker = null, target = null, lastY = y0, timer = null;
+    function find(x, y) {
+      var best = null;
+      $$(".p-cell[data-block]", fdoc).forEach(function (o) {
+        var r = o.getBoundingClientRect(), dx = x < r.left ? r.left - x : x > r.right ? x - r.right : 0, dy = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0, d = dx + dy;
+        if (!best || d < best.d) best = { d: d, el: o, r: r };
+      });
+      if (!best) return null;
+      var across = best.el.parentNode.children.length > 1, r = best.r;   // beside another block: land left or right of it
+      best.side = across ? (x < r.left + r.width / 2 ? "before" : "after") : (y < r.top + r.height / 2 ? "before" : "after");
+      best.across = across;
+      return best;
+    }
+    function draw() {
+      if (!target) return;
+      var r = target.el.getBoundingClientRect(), sx = fwin.scrollX, sy = fwin.scrollY;
+      if (target.across) { marker.style.width = "3px"; marker.style.height = r.height + "px"; marker.style.top = r.top + sy + "px"; marker.style.left = (target.side === "before" ? r.left - 8 : r.right + 5) + sx + "px"; }
+      else { marker.style.height = "3px"; marker.style.width = r.width + "px"; marker.style.left = r.left + sx + "px"; marker.style.top = (target.side === "before" ? r.top - 10 : r.bottom + 7) + sy + "px"; }
+    }
+    function move(ev) {
+      if (!on) {
+        if (Math.abs(ev.clientX - x0) < 6 && Math.abs(ev.clientY - y0) < 6) return;
+        on = true; select(k, true); bar.hidden = true; fdoc.body.classList.add("ed-busy"); el.classList.add("ed-dragging");
+        marker = fdoc.createElement("div"); marker.className = "ed-drop"; fdoc.body.appendChild(marker);
+        timer = setInterval(function () {   // near the top or bottom edge the page scrolls along
+          var h = fwin.innerHeight, v = lastY < 70 ? -14 : lastY > h - 70 ? 14 : 0;
+          if (v) { fwin.scrollBy(0, v); draw(); }
+        }, 16);
+      }
+      lastY = ev.clientY; target = find(ev.clientX, ev.clientY); draw();
+    }
+    function up() {
+      fdoc.removeEventListener("pointermove", move); fdoc.removeEventListener("pointerup", up); fdoc.removeEventListener("pointercancel", up);
+      clearInterval(timer); fdoc.body.classList.remove("ed-busy"); el.classList.remove("ed-dragging"); if (marker) marker.remove();
+      if (!on) return;
+      var once = function (c) { c.stopPropagation(); c.preventDefault(); };
+      st.dragged = true; fdoc.addEventListener("click", once, true); setTimeout(function () { st.dragged = false; fdoc.removeEventListener("click", once, true); }, 60);
+      var a = blocks(), moved = a[k], ref = target ? a[+target.el.dataset.block] : null;
+      if (ref && ref !== moved) change(function () { a.splice(a.indexOf(moved), 1); var i = a.indexOf(ref); a.splice(target.side === "before" ? i : i + 1, 0, moved); st.sel = a.indexOf(moved); });
+      else placeBar();
+      drawSide();
+    }
+    fdoc.addEventListener("pointermove", move); fdoc.addEventListener("pointerup", up); fdoc.addEventListener("pointercancel", up);
+  }
+
+  /* Look, Pick from the page: the next click on an image takes the colour under the pointer */
+  function pickColour(e) {
+    e.preventDefault(); e.stopPropagation();
+    var img = e.target.tagName === "IMG" ? e.target : (e.target.closest("figure") || fdoc.createElement("i")).querySelector("img");
+    st.picking = false; fdoc.body.classList.remove("ed-pick"); st.fly = "look";
+    if (!img || !img.naturalWidth) { toast("Click on an image of the page to take its colour."); drawFly(); return; }
+    try {
+      var r = img.getBoundingClientRect(), w = Math.min(1000, img.naturalWidth), h = Math.round(img.naturalHeight * w / img.naturalWidth);
+      var cv = document.createElement("canvas"); cv.width = w; cv.height = h; var cx = cv.getContext("2d"); cx.drawImage(img, 0, 0, w, h);
+      var x = Math.floor((e.clientX - r.left) / r.width * w), y = Math.floor((e.clientY - r.top) / r.height * h);
+      var d = cx.getImageData(Math.max(0, x - 2), Math.max(0, y - 2), 5, 5).data, n = d.length / 4, sum = [0, 0, 0];
+      for (var i = 0; i < d.length; i += 4) { sum[0] += d[i]; sum[1] += d[i + 1]; sum[2] += d[i + 2]; }
+      var hex = "#" + sum.map(function (v) { return ("0" + Math.round(v / n).toString(16)).slice(-2); }).join("");
+      change(function (p) { p.look = { bg: hex }; });
+    } catch (err) { toast("That image could not be read.", true); drawFly(); }
+  }
+
+  /* ---------- project pages: the right panel ---------- */
+  var L_DEF = { beside: false, align: "start", valign: "start", space: "normal", ratio: "original", focus: "center", text: "side", size: "normal", textAlign: "left" };
+  var TYPE_NAME = { image: "Image", gallery: "Gallery", text: "Text", quote: "Quote", video: "Video", embed: "Embedded page", links: "Links", spacer: "Space" };
+  function setL(b, k, v) {
+    b.layout = b.layout || {};
+    if (k !== "width" && L_DEF[k] === v) delete b.layout[k]; else b.layout[k] = v;
+    if (k === "ratio" && v === "original") delete b.layout.focus;
+    if (!Object.keys(b.layout).length) delete b.layout;
+  }
+  function chip(name, on, label, tip) { return '<button type="button" class="e-chip" data-c="' + name + '" aria-pressed="' + !!on + '"' + (tip ? ' data-tip="' + attr(tip) + '"' : "") + ">" + label + "</button>"; }
+  function onChip(root, name, fn) { var b = $('[data-c="' + name + '"]', root); if (b) b.onclick = function () { var v = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", String(v)); fn(v); }; }
+  function inp(name, val, ph) { return '<input class="e-in" data-f="' + name + '" value="' + attr(val || "") + '"' + (ph ? ' placeholder="' + attr(ph) + '"' : "") + ">"; }
+  function area(name, val, rows) { return '<textarea class="e-area" data-f="' + name + '" rows="' + (rows || 6) + '">' + esc(val || "") + "</textarea>"; }
+  function imgSelect(name, val) {
+    var files = (st.files[st.page] || []).slice(); if (val && files.indexOf(val) < 0) files.unshift(val);
+    return '<select class="e-in" data-f="' + name + '">' + files.map(function (n) { return '<option value="' + attr(n) + '"' + (n === val ? " selected" : "") + ">" + esc(n) + "</option>"; }).join("") + "</select>";
+  }
+  /* key: a field of the block (or of the project); empty deletes it */
+  function bindText(root, name, target, key, tag) { onText(root, name, function (v) { change(function () { var o = target(); if (v.trim()) o[key] = v; else delete o[key]; }, tag + name, true); }); }
+
+  function headFields() {
+    var p = P(), pl = p.layout || {}, meta = p.meta || [];
+    return '<p class="e-sub">Header</p>' +
+      row("Title", inp("title", p.title)) + row("Under it", inp("subtitle", p.subtitle)) +
+      row("Category", inp("category", p.category)) + row("Year", inp("year", p.year)) +
+      row("Position", seg("header", [["left", "Left"], ["center", "Centre"]], pl.header === "center" ? "center" : "left")) +
+      '<p class="e-sub">Introduction</p>' +
+      '<div class="e-row is-top">' + area("intro", p.intro, 8) + "</div>" +
+      row("Size", seg("intro-size", [["xsmall", "XS"], ["small", "S"], ["normal", "M"], ["large", "L"], ["xlarge", "XL"]], pl.intro || "normal")) +
+      row("Align", seg("introAlign", [["left", "Left"], ["center", "Centre"], ["right", "Right"], ["justify", "Just."]], pl.introAlign || "left")) +
+      '<p class="e-sub">Facts</p>' +
+      row("Place", seg("facts", [["side", "Beside"], ["below", "Below"]], pl.facts === "below" ? "below" : "side"), "Beside the introduction, or under it") +
+      meta.map(function (m, i) { return '<div class="e-pair"><input class="e-in" data-meta="' + i + ':0" value="' + attr(m[0]) + '" placeholder="Label"><input class="e-in" data-meta="' + i + ':1" value="' + attr(m[1]) + '" placeholder="Text"><button type="button" class="e-x" data-meta-x="' + i + '" data-tip="Remove" aria-label="Remove">&#215;</button></div>'; }).join("") +
+      '<div class="e-row"><button type="button" class="e-chip" data-meta-add>Add a fact</button></div>';
+  }
+  function wireHead(root, redraw) {
+    function lay(k, v, def) { change(function (p) { p.layout = p.layout || {}; if (v === def) delete p.layout[k]; else p.layout[k] = v; if (!Object.keys(p.layout).length) delete p.layout; }, "lay" + k, true); }
+    onText(root, "title", function (v) { if (v.trim()) change(function (p) { p.title = v; }, "htitle", true); });
+    ["subtitle", "category", "year", "intro"].forEach(function (f) { bindText(root, f, P, f, "h"); });
+    onSeg(root, "header", function (v) { lay("header", v, "left"); });
+    onSeg(root, "intro-size", function (v) { lay("intro", v, "normal"); });
+    onSeg(root, "introAlign", function (v) { lay("introAlign", v, "left"); });
+    onSeg(root, "facts", function (v) { lay("facts", v, "side"); });
+    $$("[data-meta]", root).forEach(function (el) { el.oninput = function () { var at = el.dataset.meta.split(":"); change(function (p) { p.meta[+at[0]][+at[1]] = el.value; }, "meta" + el.dataset.meta, true); }; });
+    $$("[data-meta-x]", root).forEach(function (b) { b.onclick = function () { change(function (p) { p.meta.splice(+b.dataset.metaX, 1); }, "", true); redraw(); }; });
+    $("[data-meta-add]", root).onclick = function () { change(function (p) { p.meta = p.meta || []; p.meta.push(["Label", "Text"]); }, "", true); redraw(); };
+  }
+
+  function sideProject(side) {
+    var p = P(), k = st.sel;
+    side.classList.toggle("is-empty", k == null);
+    if (k == null) { side.innerHTML = '<p class="e-empty">Click a part of the page.<br>Double click a text to type.<br>Drag a block to move it.</p>'; return; }
+    if (k === "header" || k === "intro") {
+      side.innerHTML = '<h2 class="e-h">' + esc(p.title || st.page) + "<small>Page</small></h2>" + headFields(); wireHead(side, drawSide); return;
+    }
+    var b = blocks()[k], l = b.layout || {}, media = /^(image|gallery|video|embed)$/.test(b.type), pic = b.type === "image" || b.type === "gallery";
+    var width = l.width || (media && b.width === "wide" ? "wide" : media && b.width === "text" ? "twothirds" : "full"), h = "";
+    if (b.type === "image") h += row("Image", imgSelect("src", b.src)) + row("Caption", inp("caption", b.caption)) + row("Describes", inp("alt", b.alt), "For screen readers and search; not shown");
+    if (b.type === "gallery") {
+      h += (b.items || []).map(function (it, i) { return '<div class="e-row"><label>' + (i ? "" : "Images") + "</label>" + imgSelect("gi" + i, typeof it === "string" ? it : it.src) + '<button type="button" class="e-x" data-gx="' + i + '" data-tip="Take out" aria-label="Take out">&#215;</button></div>'; }).join("") +
+        '<div class="e-row"><label></label><button type="button" class="e-chip" data-gadd>Add an image</button></div>' +
+        row("In a row", seg("columns", [[1, "1"], [2, "2"], [3, "3"], [4, "4"]], b.columns || 2)) +
+        row("", chip("joined", b.joined, "Joined, as a spread", "No gap between the images")) + row("Caption", inp("caption", b.caption));
+    }
+    if (b.type === "text") h += row("Heading", inp("heading", b.heading)) + '<div class="e-row is-top">' + area("body", b.body, 9) + "</div>" +
+      row("Size", seg("l-size", [["xsmall", "XS"], ["small", "S"], ["normal", "M"], ["large", "L"], ["xlarge", "XL"]], l.size || "normal")) +
+      row("Align", seg("l-textAlign", [["left", "Left"], ["center", "Centre"], ["right", "Right"], ["justify", "Just."]], l.textAlign || "left")) +
+      row("Heading", seg("l-text", [["side", "Beside"], ["stacked", "Above"]], l.text || "side"), "The heading beside the text, or above it");
+    if (b.type === "quote") h += '<div class="e-row is-top">' + area("text", b.text, 4) + "</div>" + row("By", inp("by", b.by));
+    if (b.type === "video") h += row("File", inp("src", b.src, "film.mp4")) + row("YouTube", inp("youtube", b.youtube, "the video's id")) + row("Vimeo", inp("vimeo", b.vimeo, "the video's id")) + row("Caption", inp("caption", b.caption));
+    if (b.type === "embed") h += row("Address", inp("url", b.url, "https://")) + row("Shape", inp("ratio", b.ratio, "16 / 10"), "Width / height") + row("Caption", inp("caption", b.caption));
+    if (b.type === "links") h += row("Heading", inp("heading", b.heading)) +
+      (b.items || []).map(function (it, i) { return '<div class="e-pair"><input class="e-in" data-link="' + i + ':label" value="' + attr(it.label) + '" placeholder="Label"><input class="e-in" data-link="' + i + ':url" value="' + attr(it.url) + '" placeholder="https://"><button type="button" class="e-x" data-link-x="' + i + '" aria-label="Remove">&#215;</button></div>'; }).join("") +
+      '<div class="e-row"><button type="button" class="e-chip" data-link-add>Add a link</button></div>';
+    side.innerHTML = '<h2 class="e-h">' + TYPE_NAME[b.type] + "<small>Block " + (k + 1) + "</small></h2>" + (h ? '<p class="e-sub">Content</p>' + h : "") +
+      (b.type === "spacer" ? "" : '<p class="e-sub">Place</p>' +
+        row("Width", seg("l-width", [["full", "Full"], ["wide", "Wide"], ["twothirds", "2/3"], ["half", "1/2"], ["third", "1/3"]], width), "Of the 12 columns: 12, 10, 8, 6, 4") +
+        row("", chip("beside", l.beside, "Beside the block before", "Sits in the same row when both fit")) +
+        row("Position", seg("l-align", [["start", "Left"], ["center", "Centre"], ["end", "Right"]], l.align || "start")) +
+        (l.beside ? row("In the row", seg("l-valign", [["start", "Top"], ["center", "Middle"], ["end", "Bottom"]], l.valign || "start")) : "")) +
+      row("Space", seg("l-space", [["none", "None"], ["small", "S"], ["normal", "M"], ["large", "L"]], l.space || "normal"), "The space above it") +
+      (pic ? '<p class="e-sub">Image</p>' + row("Shape", seg("l-ratio", [["original", "Own"], ["16/9", "16:9"], ["3/2", "3:2"], ["4/3", "4:3"], ["1/1", "1:1"], ["3/4", "3:4"]], l.ratio || "original"), "Other shapes crop the image") +
+        (l.ratio && l.ratio !== "original" ? row("Keep", seg("l-focus", [["center", "Mid"], ["top", "Top"], ["bottom", "Bot."], ["left", "Left"], ["right", "Right"]], l.focus || "center"), "The part that stays in view") : "") +
+        row("", chip("blend", b.blend, "Blend white into the page", "For drawings on white")) : "") +
+      '<p class="e-sub">Block</p><div class="e-row"><button type="button" class="e-chip" data-do="duplicate">Duplicate</button><button type="button" class="e-chip" data-do="hide">Hide</button><button type="button" class="e-chip is-danger" data-do="delete">Delete</button></div>';
+    var B = function () { return blocks()[k]; }, tag = "b" + k;
+    ["caption", "alt", "heading", "body", "text", "by", "src", "youtube", "vimeo", "url", "ratio"].forEach(function (f) { if (b.type === "image" && f === "src") return; bindText(side, f, B, f, tag); });
+    if (b.type === "image") $('[data-f="src"]', side).onchange = function () { var v = this.value; change(function () { B().src = v; }, "", true); };
+    $$('[data-f^="gi"]', side).forEach(function (sl) { sl.onchange = function () { var i = +sl.dataset.f.slice(2), v = sl.value; change(function () { var it = B().items[i]; if (typeof it === "string") B().items[i] = v; else it.src = v; }, "", true); }; });
+    $$("[data-gx]", side).forEach(function (x) { x.onclick = function () { change(function () { B().items.splice(+x.dataset.gx, 1); }, "", true); drawSide(); }; });
+    var ga = $("[data-gadd]", side); if (ga) ga.onclick = function () { var f = st.files[st.page] || []; if (!f.length) return toast("This project has no images yet."); change(function () { B().items = B().items || []; B().items.push({ src: f[Math.min(B().items.length, f.length - 1)] }); }, "", true); drawSide(); };
+    onSeg(side, "columns", function (v) { change(function () { B().columns = +v; }, "", true); });
+    onChip(side, "joined", function (v) { change(function () { if (v) B().joined = true; else delete B().joined; }, "", true); });
+    onChip(side, "blend", function (v) { change(function () { if (v) B().blend = true; else delete B().blend; }, "", true); });
+    onChip(side, "beside", function (v) { change(function () { setL(B(), "beside", v); }, "", true); drawSide(); });
+    ["width", "align", "valign", "space", "ratio", "focus", "size", "textAlign", "text"].forEach(function (f) { onSeg(side, "l-" + f, function (v) { change(function () { setL(B(), f, v); }, "", true); if (f === "ratio") drawSide(); }); });
+    $$("[data-link]", side).forEach(function (el) { el.oninput = function () { var at = el.dataset.link.split(":"); change(function () { B().items[+at[0]][at[1]] = el.value; }, tag + el.dataset.link, true); }; });
+    $$("[data-link-x]", side).forEach(function (x) { x.onclick = function () { change(function () { B().items.splice(+x.dataset.linkX, 1); }, "", true); drawSide(); }; });
+    var la = $("[data-link-add]", side); if (la) la.onclick = function () { change(function () { B().items = B().items || []; B().items.push({ label: "Label", url: "https://" }); }, "", true); drawSide(); };
+    $$("[data-do]", side).forEach(function (x) { x.onclick = function () { act(x.dataset.do); }; });
+  }
+
+  /* ---------- project pages: the flyouts ---------- */
+  function flyBlocks(fly) {
+    var f = st.files[st.page] || [], hidden = blocks().map(function (b, i) { return [b, i]; }).filter(function (x) { return x[0] && x[0].hidden; });
+    var NEW = {
+      image: function () { return { type: "image", src: f[0] || "" }; },
+      gallery: function () { return { type: "gallery", columns: 2, joined: true, items: [{ src: f[0] || "" }, { src: f[1] || f[0] || "" }] }; },
+      text: function () { return { type: "text", heading: "Heading", body: "Write here." }; },
+      quote: function () { return { type: "quote", text: "A sentence worth setting apart." }; },
+      links: function () { return { type: "links", heading: "Links", items: [{ label: "Label", url: "https://" }] }; },
+      video: function () { return { type: "video", youtube: "", caption: "Video" }; },
+      embed: function () { return { type: "embed", url: "about:blank", ratio: "16 / 10" }; },
+      spacer: function () { return { type: "spacer" }; }
+    };
+    fly.innerHTML = '<h2 class="e-h">Add a block<small>' + (typeof st.sel === "number" ? "after the selected one" : "at the end") + '</small></h2><div class="e-wrap">' +
+      Object.keys(NEW).map(function (t) { return '<button type="button" class="e-chip" data-new="' + t + '"' + ((t === "image" || t === "gallery") && !f.length ? ' disabled data-tip="No images in this project yet"' : "") + ">" + TYPE_NAME[t] + "</button>"; }).join("") + "</div>" +
+      (hidden.length ? '<p class="e-sub">Hidden blocks</p><div class="e-list">' + hidden.map(function (x) { return '<button type="button" data-show="' + x[1] + '">' + esc(TYPE_NAME[x[0].type] + " " + (x[1] + 1) + (x[0].heading || x[0].caption || x[0].src ? ": " + (x[0].heading || x[0].caption || x[0].src) : "")) + "<span>Show</span></button>"; }).join("") + "</div>" : "") +
+      '<p class="e-kind" style="margin-top:16px">New images are uploaded in the Site manager for now.</p>';
+    $$("[data-new]", fly).forEach(function (b) { b.onclick = function () {
+      var at = typeof st.sel === "number" ? st.sel + 1 : blocks().length;
+      change(function () { blocks().splice(at, 0, NEW[b.dataset.new]()); st.sel = at; }); drawSide(); drawFly(); scrollToSel();
+    }; });
+    $$("[data-show]", fly).forEach(function (b) { b.onclick = function () { var i = +b.dataset.show; change(function () { delete blocks()[i].hidden; st.sel = i; }); drawSide(); scrollToSel(); }; });
+  }
+  function flyColours(fly) {
+    var lk = S.lookOf(P()), mode = !lk ? "site" : lk.theme ? lk.theme : lk.bg === "#ffffff" ? "white" : "own", bg = lk && lk.bg && mode === "own" ? lk.bg : "#3f8f95";
+    fly.innerHTML = '<h2 class="e-h">Look<small>this page only</small></h2><p class="e-sub">Page colours</p><div class="e-wrap">' +
+      [["site", "As the site", "Follows the visitor's theme"], ["trace", "Trace"], ["night", "Night"], ["clay", "Clay"], ["white", "Pure white"], ["own", "Own colour"]].map(function (o) { return '<button type="button" class="e-chip" data-look="' + o[0] + '" aria-pressed="' + (mode === o[0]) + '"' + (o[2] ? ' data-tip="' + o[2] + '"' : "") + ">" + o[1] + "</button>"; }).join("") + "</div>" +
+      (mode === "own" ? row("Colour", '<input class="e-sw" type="color" data-f="bg" value="' + attr(bg) + '"><input class="e-in" data-f="hex" value="' + attr(bg) + '" maxlength="7" spellcheck="false">', "The text turns black or near white by itself") +
+        row("", '<button type="button" class="e-chip" data-pickpage aria-pressed="' + st.picking + '" data-tip="Then click a colour in an image of the page">Pick from the page</button>') : "");
+    $$("[data-look]", fly).forEach(function (b) { b.onclick = function () {
+      var m = b.dataset.look;
+      change(function (p) { if (m === "site") delete p.look; else if (m === "white") p.look = { bg: "#ffffff" }; else if (m === "own") p.look = { bg: bg }; else p.look = { theme: m }; });
+    }; });
+    onText(fly, "bg", function (v) { $('[data-f="hex"]', fly).value = v; change(function (p) { p.look = { bg: v }; }, "lookbg", true); });
+    onText(fly, "hex", function (v) { v = v.trim(); if (v && v.charAt(0) !== "#") v = "#" + v; if (S.isHex(v)) { $('[data-f="bg"]', fly).value = v.toLowerCase(); change(function (p) { p.look = { bg: v.toLowerCase() }; }, "lookbg", true); } });
+    var pk = $("[data-pickpage]", fly); if (pk) pk.onclick = function () {   // the panel steps aside so the whole page can be clicked
+      st.picking = true; if (fdoc) fdoc.body.classList.add("ed-pick"); st.fly = ""; drawFly(); toast("Click a colour in an image of the page. Esc cancels.");
+    };
+  }
+  function flyHead(fly) { fly.innerHTML = '<h2 class="e-h">Page</h2>' + headFields(); wireHead(fly, drawFly); }
 
   /* ---------- small builders for the panels ---------- */
   function attr(t) { return esc(t).replace(/'/g, "&#39;"); }
@@ -291,7 +644,9 @@
 
   /* ---------- right panel: the selected item ---------- */
   function drawSide() {
-    var side = $("[data-side]"), it = item();
+    var side = $("[data-side]"); if (!st.site) return;
+    if (!front()) return sideProject(side);
+    var it = item();
     side.classList.toggle("is-empty", !it);
     if (!it) { side.innerHTML = '<p class="e-empty">Click an item on the page.<br>Double click a text to type.<br>Drag to move it.</p>'; return; }
     var w = it.work ? st.byId[it.work] : null, group = Array.isArray(it.works) && it.works.length > 1;
@@ -329,7 +684,7 @@
     var fly = $("[data-fly]"); fly.hidden = !st.fly;
     $$("[data-fly-open]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.flyOpen === st.fly)); });
     if (!st.fly) return;
-    ({ add: flyAdd, look: flyLook, page: flyPage })[st.fly](fly);
+    (front() ? { add: flyAdd, look: flyLook, page: flyPage } : { add: flyBlocks, look: flyColours, page: flyHead })[st.fly](fly);
   }
   function insertAt() { return st.sel != null ? st.sel + 1 : items().length; }
   function flyAdd(fly) {
@@ -390,18 +745,20 @@
   /* ---------- save ---------- */
   function save() {
     if (!changed()) return;
-    var parts = KEYS.filter(function (k) { return JSON.stringify(st.site[k]) !== JSON.stringify(st.draft[k]); }).map(function (k) { return k === "covers" ? "drawing weight" : "timeline"; });
-    var dashes = /[\u2013\u2014]/.test(Repo.pretty(st.draft.timeline || {}));
+    var json = [], names = [], slugs = changedSlugs();
+    if (siteChanged()) { json.push({ path: "content/site.json", base: st.site, mine: st.draft, why: "Front page: timeline" }); names.push("timeline"); }
+    slugs.forEach(function (s) { json.push({ path: "projects/" + s + "/project.json", base: st.proj[s].live, mine: st.proj[s].draft, why: "The page of " + st.titles[s] }); names.push(st.titles[s] + " page"); });
+    var dashes = json.some(function (f) { return /[\u2013\u2014]/.test(Repo.pretty(f.path === "content/site.json" ? f.mine.timeline || {} : f.mine)); });
     Repo.save({
-      tool: "editor", title: "Save the front page", message: "Editor: " + parts.join(", "),
-      json: [{ path: "content/site.json", base: st.site, mine: st.draft, why: "Front page: " + parts.join(", ") }],
+      tool: "editor", title: "Save changes", message: "Editor: " + names.join(", "), json: json,
       notes: dashes ? ["Some text has long dashes (en or em). The writing rule is commas, semicolons, parentheses or periods."] : [],
       done: function (res) {
         var site = res.json["content/site.json"]; if (site) { st.site = clone(site); st.draft = clone(site); }
-        st.undo = []; st.redo = []; keep(); status(); send(); drawSide(); drawFly();
+        slugs.forEach(function (s) { var p = res.json["projects/" + s + "/project.json"]; if (p) st.proj[s] = { live: clone(p), draft: clone(p) }; });
+        st.hist = {}; st.saved = {}; keep(); status(); send(); drawSide(); drawFly();
       }
     });
   }
 
-  window.WorksEditor = { state: st, select: select, act: act };
+  window.WorksEditor = { state: st, select: select, act: act, open: open };
 })();
