@@ -71,8 +71,8 @@ jobs:
           rm -rf site/.git site/lab
           if [ -f lab/index.html ]; then
             rm -rf lab/.git lab/.github
-            # every lab page says so, and stays out of search engines
-            TAG='<div style="position:fixed;left:10px;bottom:10px;z-index:99999;padding:5px 9px;border-radius:5px;background:#d9622b;color:#fff;font:600 11px/1 Archivo,Arial,sans-serif;letter-spacing:.08em;pointer-events:none">LAB: '"$LAB_BRANCH"'</div>'
+            # every lab page says so (once: not again inside a tool's preview frame), and stays out of search engines
+            TAG='<div style="position:fixed;left:10px;bottom:10px;z-index:99999;padding:5px 9px;border-radius:5px;background:#d9622b;color:#fff;font:600 11px/1 Archivo,Arial,sans-serif;letter-spacing:.08em;pointer-events:none">LAB: '"$LAB_BRANCH"'</div><script>if(window.parent!==window)document.currentScript.previousElementSibling.remove()</script>'
             for f in lab/*.html; do
               grep -q 'name="robots"' "$f" || sed -i 's#<head>#<head>\n  <meta name="robots" content="noindex">#' "$f"
               sed -i "s|</body>|${TAG}\n</body>|" "$f"
