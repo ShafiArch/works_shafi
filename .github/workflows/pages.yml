@@ -26,8 +26,9 @@ permissions:
   id-token: write
   actions: write
 
+# one publishing run per branch at a time (the lab's request must not be cancelled by main's run)
 concurrency:
-  group: publish-site
+  group: publish-site-${{ github.ref }}
   cancel-in-progress: true
 
 env:
