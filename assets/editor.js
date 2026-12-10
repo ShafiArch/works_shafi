@@ -391,7 +391,7 @@
   function save() {
     if (!changed()) return;
     var parts = KEYS.filter(function (k) { return JSON.stringify(st.site[k]) !== JSON.stringify(st.draft[k]); }).map(function (k) { return k === "covers" ? "drawing weight" : "timeline"; });
-    var dashes = /[–—]/.test(Repo.pretty(st.draft.timeline || {}));
+    var dashes = /[\u2013\u2014]/.test(Repo.pretty(st.draft.timeline || {}));
     Repo.save({
       tool: "editor", title: "Save the front page", message: "Editor: " + parts.join(", "),
       json: [{ path: "content/site.json", base: st.site, mine: st.draft, why: "Front page: " + parts.join(", ") }],
