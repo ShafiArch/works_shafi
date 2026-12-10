@@ -20,6 +20,7 @@ permissions:
   contents: write
   issues: write
   pages: write
+  actions: write
 
 concurrency:
   group: commit-from-tools
@@ -69,6 +70,8 @@ jobs:
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           # a push made by a workflow does not always start the Pages build; ask for one
           gh api -X POST "repos/${{ github.repository }}/pages/builds" >/dev/null 2>&1 || echo "Could not request a Pages build (it usually starts on its own)."
+          # when the site is published by the workflow "Publish the site" (Pages source: GitHub Actions), ask that one
+          gh workflow run pages.yml --repo "${{ github.repository }}" --ref main >/dev/null 2>&1 || echo "Could not start Publish the site (it is not needed while Pages deploys from the branch)."
 
       - name: Report on the issue
         if: always()

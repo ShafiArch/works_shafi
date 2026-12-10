@@ -281,3 +281,11 @@ The top bar of every tool now reads the same: *Works* (the site), *Studio* (this
 The Bookshelf and Cards styles are folded away while the Timeline is the front page: on the Studio page and on the layout editor's start screen they are under *Other front styles*, and the style buttons in the layout editor and the Cover animation tool show only the Timeline (and a style you have opened). Nothing was removed; choosing another front page style still works from the layout editor's start screen.
 
 The Site manager's *Front page* tab no longer repeats the three style cards. It says which style is live, links to arrange it, and keeps the table of where each work appears and the line settings.
+
+## The lab: trying new versions of the tools (December 2026)
+
+* **Address:** https://shafiarch.github.io/works_shafi/lab/studio.html. Every lab page has a small orange *LAB* tag in the bottom left corner.
+* **What it is:** the branch `management_studio`, published beside the site. The site itself is still the `main` branch; nothing in the lab changes it.
+* **One setting, once:** on GitHub, Settings, Pages, *Build and deployment*, Source: **GitHub Actions**. From then on the site and the lab are published together by the workflow *Publish the site* (about a minute after each change).
+* **Careful with Save in the lab:** the tools there are the new versions, but they read and save the real site content. Look and click freely; save only when you mean it.
+* **To go back to the old way of publishing:** the same setting, Source: *Deploy from a branch*, `main`, `/ (root)`. The site works either way; only the lab needs GitHub Actions.

@@ -1,0 +1,92 @@
+# Publish the site, with a lab beside it
+#
+# The site at https://shafiarch.github.io/works_shafi/ is the main branch, as before.
+# The branch management_studio is published next to it, under /lab/, so experiments with
+# the tools can be opened in a browser without touching the site:
+#   https://shafiarch.github.io/works_shafi/lab/studio.html
+#
+# Needs, once, on GitHub: Settings, Pages, Build and deployment, Source: GitHub Actions.
+# (With the source left on "Deploy from a branch" the site keeps publishing the old way
+# and this workflow's deploy step fails harmlessly.)
+#
+# Runs on every push to main or to the lab branch, when another workflow of this
+# repository asks for it after its own commit, and by hand (Actions, Publish the site,
+# Run workflow).
+
+name: Publish the site
+
+on:
+  push:
+    branches: [main, management_studio]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: write
+
+concurrency:
+  group: publish-site
+  cancel-in-progress: true
+
+env:
+  LAB_BRANCH: management_studio
+
+jobs:
+  # Only main may deploy to Pages, so a push to the lab branch asks main's copy of this workflow to run.
+  relay:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask main to publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "${{ github.repository }}" --ref main
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: The site (main)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: site
+
+      - name: The lab (management_studio), if the branch exists
+        id: lab
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.LAB_BRANCH }}
+          path: lab
+
+      - name: Put them together
+        run: |
+          rm -rf site/.git site/lab
+          if [ -f lab/index.html ]; then
+            rm -rf lab/.git lab/.github
+            # every lab page says so, and stays out of search engines
+            TAG='<div style="position:fixed;left:10px;bottom:10px;z-index:99999;padding:5px 9px;border-radius:5px;background:#d9622b;color:#fff;font:600 11px/1 Archivo,Arial,sans-serif;letter-spacing:.08em;pointer-events:none">LAB: '"$LAB_BRANCH"'</div>'
+            for f in lab/*.html; do
+              grep -q 'name="robots"' "$f" || sed -i 's#<head>#<head>\n  <meta name="robots" content="noindex">#' "$f"
+              sed -i "s|</body>|${TAG}\n</body>|" "$f"
+            done
+            mv lab site/lab
+            echo "The lab is published under /lab/."
+          else
+            echo "No lab branch: only the site is published."
+          fi
+          touch site/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy
+        id: deploy
+        uses: actions/deploy-pages@v4
