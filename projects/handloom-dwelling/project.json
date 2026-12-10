@@ -40,7 +40,11 @@
     {
       "type": "text",
       "heading": "Site and interventions",
-      "body": "Tin roofs and partitions heat up and cool down quickly, workstations and rooms lack daylight, few windows leave the house reliant on ceiling fans, and monsoon rain erodes the mud base. The design answers each in turn: a cloth drying arrangement set by the sun path, a ferrocement slab, mud walls, bamboo shading, bamboo doors and windows, and a bamboo roof, around a courtyard with a vegetable garden, a loom space and a spinning space."
+      "body": "Tin roofs and partitions heat up and cool down quickly, workstations and rooms lack daylight, few windows leave the house reliant on ceiling fans, and monsoon rain erodes the mud base. The design answers each in turn: a cloth drying arrangement set by the sun path, a ferrocement slab, mud walls, bamboo shading, bamboo doors and windows, and a bamboo roof, around a courtyard with a vegetable garden, a loom space and a spinning space.",
+      "layout": {
+        "size": "xsmall",
+        "textAlign": "justify"
+      }
     },
     {
       "type": "gallery",
@@ -60,12 +64,14 @@
     {
       "type": "text",
       "heading": "Structure and light",
-      "body": "Bundles of four bamboo poles form each column, brick trench footings resist erosion and insects, and jointed bamboo beams span the open workspace. Louvres of sliced bamboo filter light and air; a skylight brings soft light down to the looms without glare, and a stair after the traditional ladder climbs to the bedrooms."
+      "body": "Bundles of four bamboo poles form each column, brick trench footings resist erosion and insects, and jointed bamboo beams span the open workspace. Louvres of sliced bamboo filter light and air; a skylight brings soft light down to the looms without glare, and a stair after the traditional ladder climbs to the bedrooms.",
+      "layout": {
+        "size": "xsmall"
+      }
     },
     {
       "type": "gallery",
       "columns": 2,
-      "joined": true,
       "items": [
         {
           "src": "04.webp",
@@ -75,12 +81,22 @@
           "src": "05.webp",
           "alt": "Roof, louvre and skylight details with sections"
         }
-      ]
+      ],
+      "layout": {
+        "width": "full"
+      },
+      "joined": true
     },
     {
       "type": "text",
       "heading": "Airflow simulation",
-      "body": "One phase of a larger environmental optimization. Mud was chosen over brick and corrugated iron for its thermal performance, and skylights bring 500 lux to the working plane. In this phase, window size, position and spacing were iterated with Grasshopper and Butterfly to keep relative humidity between 40 and 80 percent through cross ventilation, until the stagnant zones were gone."
+      "body": "One phase of a larger environmental optimization. Mud was chosen over brick and corrugated iron for its thermal performance, and skylights bring 500 lux to the working plane. In this phase, window size, position and spacing were iterated with Grasshopper and Butterfly to keep relative humidity between 40 and 80 percent through cross ventilation, until the stagnant zones were gone.",
+      "layout": {
+        "size": "xsmall",
+        "textAlign": "justify",
+        "width": "full",
+        "space": "large"
+      }
     },
     {
       "type": "gallery",
@@ -110,5 +126,9 @@
   ],
   "look": {
     "bg": "#ffffff"
+  },
+  "layout": {
+    "introAlign": "justify",
+    "intro": "xsmall"
   }
 }
