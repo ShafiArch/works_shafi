@@ -165,6 +165,8 @@
 
   function render(site, p, base, items, pos) {
     S.applyLook(p.look); rememberLook(p.look);
+    // styles of single parts: every project's (the site's), this page's, then each block's own
+    S.applyStyles([[window.__siteStyles || site.styles, ""], [p.styles, ""]].concat((p.blocks || []).map(function (b, i) { return b && b.style ? [b.style, '[data-block="' + i + '"] '] : null; }).filter(Boolean)));
     document.title = p.title + " · " + site.name;
     var meta = (p.meta || []).filter(function (m) { return m && m[1]; });
     var kicker = [p.category, p.year].filter(Boolean).map(esc).join(" · ");

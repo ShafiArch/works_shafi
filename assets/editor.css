@@ -86,3 +86,7 @@ span.e-work-name { color: var(--ink-2); }
 .e-work .e-x:disabled { opacity: 0.25; cursor: default; }
 .e-fly [data-tip]:hover::after { left: 0; transform: none; }
 .e-work .e-x[data-tip]:hover::after { left: auto; right: 0; }
+.e-part { margin: -14px -16px 16px; padding: 14px 16px 6px; background: color-mix(in srgb, var(--accent) 7%, var(--bg)); border-bottom: 1px solid var(--rule); }
+.e-part .e-h small { color: var(--accent); font-weight: 600; }
+.e-chip.is-set { border-color: var(--accent); }
+.e-chip:disabled { opacity: 0.4; cursor: default; }

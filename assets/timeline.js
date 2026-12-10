@@ -112,7 +112,7 @@
     return { k: k, id: w.id, y: years(ov.year != null && ov.year !== "" ? ov.year : w.year), title: ov.title || w.title || w.id,
       art: ov.art || (w.shelf && w.shelf.art) || "web", lines: (lines.length ? lines : [w.category, w.subtitle].filter(Boolean)).slice(0, 3),
       href: ov.url || w.href, ext: ov.url ? S.linkAttrs(ov.url) : external(w), nav: "",
-      size: SIZES[ov.size] ? ov.size : "auto", drop: dropOf(ov.drop), work: w.id, logo: ov.logo || "" };
+      size: SIZES[ov.size] ? ov.size : "auto", drop: dropOf(ov.drop), work: w.id, logo: ov.logo || "", style: ov.style };
   }
 
   function fromItem(it, k, byId) {
@@ -134,7 +134,7 @@
     var art = it.art || ((w || one) && (w || one).shelf && (w || one).shelf.art) || "web";
     return { k: k, id: it.id || it.work || S.slugify(title) || "item-" + k, y: y, title: title, art: art,
       lines: lines.slice(0, 3), href: href, ext: ext, nav: nav, size: SIZES[it.size] ? it.size : "m", drop: dropOf(it.drop),
-      work: (w || one) ? (w || one).id : "", logo: it.logo || "" };
+      work: (w || one) ? (w || one).id : "", logo: it.logo || "", style: it.style };
   }
 
   /* newest first goes by the last year of a range (2018-24 counts as 2024), oldest first by the first.
@@ -260,6 +260,8 @@
       "<h1>" + esc(R.title) + "</h1>" + (R.subtitle ? "<p>" + esc(R.subtitle) + "</p>" : "") + "</div>" +
       (R.mode !== "all" ? allLink : "") + '</header><div class="tl-rows"></div></div>';
     if (R.mode !== "front") document.title = R.title + " · " + site.name;
+    // styles of single parts: the site's, then each item's own (core.js, applyStyles)
+    S.applyStyles([[site.styles, ""]].concat(list.filter(function (it) { return it.style; }).map(function (it) { return [it.style, '.tl-item[data-id="' + String(it.id).replace(/["\\]/g, "") + '"] ']; })));
     var wrap = root.querySelector(".tl-wrap"), rows = root.querySelector(".tl-rows");
     if (!list.length) {
       rows.innerHTML = '<p class="load-error">' + (!R.found ? 'This group is not on the timeline any more. <a href="index.html" data-view="front">Back to the timeline</a>.'

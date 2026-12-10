@@ -230,7 +230,7 @@ Each theme is one file in `themes/`. They define the same tokens (`--bg`, `--ink
 ## 14. Publish and preview
 
 * **Pages:** in the repository, Settings, Pages, Source "Deploy from a branch", branch `main`, folder `/ (root)`. The site appears at https://shafiarch.github.io/works_shafi/ a minute or two after each commit.
-* **Cache rule:** the pages load the scripts and styles with `?v=39`. When you change a `.js` or `.css` file, raise that number in all eight pages (`studio.html` is the eighth) (`index.html`, `project.html`, `manage.html`, `layout.html`, `covers.html`, `book.html`, `texts.html`) so visitors get the new file. JSON content is never cached, so content edits need nothing extra.
+* **Cache rule:** the pages load the scripts and styles with `?v=40`. When you change a `.js` or `.css` file, raise that number in all eight pages (`studio.html` is the eighth) (`index.html`, `project.html`, `manage.html`, `layout.html`, `covers.html`, `book.html`, `texts.html`) so visitors get the new file. JSON content is never cached, so content edits need nothing extra.
 * **Local preview:** the pages read JSON, which browsers block from a file opened directly. In the repository folder run `python -m http.server 8000` and open http://localhost:8000. Opened this way, the tools read the local files instead of GitHub.
 
 ## 15. Writing
@@ -318,3 +318,10 @@ Open https://shafiarch.github.io/works_shafi/lab/editor.html (or *Try the new ed
 * **Site:** name, tagline, footer, the About text and the links of the top bar.
 
 It saves the real site, so save only when you mean it. One *Save* covers everything you changed. A save with new images goes by the zip (images cannot go through *Commit on GitHub*). Websites and repositories are still added in the Site manager; All projects and the group pages are still in the layout editor.
+
+**Styling any part** (lab editor):
+
+* Click a part of the page: a title, a number, the year labels, a caption, the introduction. Its style opens at the top of the right panel: **size** (percent of the designed size), **colour**, **weight**.
+* Parts that are hard to click are listed under *Look*, *Style a part*: the hanging lines (colour, thickness, dashed, solid or dotted, opacity), the time bar (colour, height), the circles (circle colour, drawing colour), the site name and the top bar links.
+* *Applies to* chooses how far it reaches: on the front page **All items** or **This item**; on a project page **This block**, **This page** or **All pages**.
+* *Back to the design* takes the settings away. A part with an own colour keeps it in every theme, so check Night.

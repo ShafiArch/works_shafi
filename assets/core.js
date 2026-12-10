@@ -131,6 +131,65 @@
   }
   window.addEventListener("site-theme", function () { applyAccent(); });
 
+  /* Styles of single parts of a page, set in the editor. A map of part -> settings:
+       content/site.json "styles"            every page (the timeline's parts, and project pages' parts for all projects)
+       a timeline item's "style"             that item only
+       project.json "styles"                 that project page
+       a block's "style"                     that block only
+     Settings by kind of part. Text: size (percent of the designed size, so it still follows the
+     screen), color, weight. Year labels: also line (the underline). Hanging lines: color, width
+     (px), style (dashed, solid, dotted), opacity. Time bar: color, size (its height in px).
+     Circles: color, ink (the drawing). Everything left out keeps the design. */
+  var PARTS = {
+    "tl-h1": [".tl-head h1", "text", "Heading"], "tl-sub": [".tl-head-text > p", "text", "Line under the heading"], "tl-all": [".tl-all", "text", "All projects button"],
+    "tl-year": [".tl-year", "year", "Year labels"], "tl-bar": [".tl-bar", "bar", "Time bar"], "tl-stem": [".tl-stem", "stem", "Hanging lines"],
+    "tl-dot": [".tl-dot", "dot", "Circles"], "tl-num": [".tl-num", "text", "Numbers"], "tl-title": [".tl-title", "text", "Titles"], "tl-lines": [".tl-lines", "text", "Grey lines"],
+    "top-name": [".top-name", "text", "Site name"], "top-nav": [".top-nav a", "text", "Top bar links"],
+    "p-back": [".p-back", "text", "Back link"], "p-kicker": [".p-kicker", "text", "Category and year"], "p-title": [".p-title", "text", "Title"], "p-sub": [".p-sub", "text", "Line under the title"],
+    "p-intro": [".p-intro", "text", "Introduction"], "p-fact-label": [".p-meta dt", "text", "Fact labels"], "p-fact": [".p-meta dd", "text", "Fact texts"],
+    "p-caption": ["figcaption, .blk-caption", "text", "Captions"], "p-h2": [".blk-text h2, .blk-links h2", "text", "Headings"], "p-body": [".blk-text .prose", "text", "Text"],
+    "p-quote": [".blk-quote p", "text", "Quotes"], "p-cite": [".blk-quote cite", "text", "Quote sources"]
+  };
+  function partCSS(map, scope) {
+    var out = "";
+    if (!map || typeof map !== "object") return out;
+    function num(v, lo, hi) { v = parseFloat(v); return isNaN(v) ? null : Math.max(lo, Math.min(hi, v)); }
+    Object.keys(map).forEach(function (key) {
+      var P = PARTS[key], v = map[key]; if (!P || !v || typeof v !== "object") return;
+      var kind = P[1], d = [], n;
+      function sel(pre, post) { return P[0].split(",").map(function (s) { return "html " + (pre || "") + (scope || "") + s.trim() + (post || ""); }).join(","); }
+      if (kind === "text" || kind === "year") {
+        if ((n = num(v.size, 30, 400)) != null && n !== 100) d.push("zoom:" + n / 100);
+        if (isHex(v.color)) d.push("color:" + v.color);
+        if ((n = num(v.weight, 100, 900)) != null) d.push("font-weight:" + n);
+        if (kind === "year" && isHex(v.line)) d.push("border-bottom-color:" + v.line);
+      }
+      if (kind === "stem") {
+        if (isHex(v.color)) d.push("border-left-color:" + v.color);
+        if ((n = num(v.width, 0.5, 8)) != null) d.push("border-left-width:" + n + "px", "margin-left:calc(var(--size) / 2 - " + n / 2 + "px)");
+        if (/^(dashed|solid|dotted)$/.test(v.style || "")) d.push("border-left-style:" + v.style);
+        if ((n = num(v.opacity, 0, 1)) != null) d.push("opacity:" + n);
+      }
+      if (kind === "bar") {
+        if (isHex(v.color)) d.push("background:" + v.color);
+        if ((n = num(v.size, 1, 40)) != null) d.push("height:" + n + "px");
+      }
+      if (kind === "dot") {
+        if (isHex(v.color)) out += sel(".tl-look:not(.is-outline) ") + "{background:" + v.color + "!important}" + sel(".tl-look.is-outline ") + "{box-shadow:inset 0 0 0 1.5px " + v.color + "!important}";
+        if (isHex(v.ink)) out += sel("", " .tl-canvas") + "{--cover-ink:" + v.ink + "!important;--cover-accent:" + v.ink + "!important}" + sel("", " .tl-logo") + "{background:" + v.ink + "!important}";
+      }
+      if (d.length) out += sel() + "{" + d.join("!important;") + "!important}";
+    });
+    return out;
+  }
+  /* list: [[map, scope], ...], later ones win; written into one style element of the page */
+  function applyStyles(list) {
+    var css = (list || []).map(function (x) { return partCSS(x[0], x[1]); }).join("");
+    var el = document.getElementById("part-styles");
+    if (!el) { if (!css) return; el = document.createElement("style"); el.id = "part-styles"; document.head.appendChild(el); }
+    if (el.textContent !== css) el.textContent = css;
+  }
+
   /* A project page's own look: project.json "look" is { "theme": "night" } (one of the themes,
      fixed for that page) or { "bg": "#2f7f86" } (its own background colour; the text turns black
      or near white, whichever reads better on it). The theme switch is hidden on such a page and
@@ -340,6 +399,6 @@
     abs: abs, esc: esc, md: md, inline: inline, pad: pad, renderChrome: renderChrome,
     typeCover: typeCover, BOOK: BOOK, bookValues: bookValues, applyBook: applyBook, coverStyle: coverStyle, applyCoverBox: applyCoverBox, linkAttrs: linkAttrs, isURL: isURL,
     FRONTS: FRONTS, FRONT_NAMES: FRONT_NAMES, frontStyle: frontStyle, liveFront: liveFront, PLACES: PLACES,
-    webCopies: webCopies, backLabel: backLabel, applyAccent: applyAccent, isHex: isHex, logos: logos, applyLook: applyLook, lookOf: lookOf, lookColors: lookColors
+    webCopies: webCopies, backLabel: backLabel, applyAccent: applyAccent, isHex: isHex, logos: logos, applyLook: applyLook, lookOf: lookOf, lookColors: lookColors, PARTS: PARTS, applyStyles: applyStyles
   };
 })();

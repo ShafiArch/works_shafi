@@ -24,7 +24,7 @@
   var clone = function (o) { return JSON.parse(JSON.stringify(o)); };
   var DRAFT_KEY = "works-editor-draft-v1";
   // the parts of content/site.json the editor changes: the timeline, the list of works, the site's own texts
-  var KEYS = ["timeline", "covers", "works", "carousel", "contents", "name", "tagline", "about", "footer", "nav"];
+  var KEYS = ["timeline", "covers", "works", "carousel", "contents", "name", "tagline", "about", "footer", "nav", "styles"];
   var DEVICES = [["full", "Full", 0], ["laptop", "1440", 1440], ["tablet", "820", 820], ["phone", "390", 390]];
   var SIZES = ["xs", "s", "m", "l", "xl"], SIZE_PX = { xs: 44, s: 58, m: 82, l: 108, xl: 136 };
   var ICON = {
@@ -38,7 +38,7 @@
   Object.keys(ICON).forEach(function (k) { ICON[k] = ICON[k].replace(/\.500/g, ".5"); });
 
   var st = { site: null, draft: null, works: [], byId: {}, sel: null, hist: {}, device: "full", fly: "", ready: false, editing: false,
-    page: "front", proj: {}, files: {}, slugs: [], titles: {}, picking: false, saved: null, blobs: {}, blobUrls: {}, removed: {} };
+    page: "front", proj: {}, files: {}, slugs: [], titles: {}, picking: false, saved: null, blobs: {}, blobUrls: {}, removed: {}, part: null };
   var frame = $("[data-page]"), fdoc = null, fwin = null, bar = null, sendT = null;
 
   /* ---------- load ---------- */
@@ -172,7 +172,7 @@
   }
   /* the page to work on: the front page, or one project (its file is read on first use) */
   function open(page) {
-    st.ready = false; st.sel = null; st.fly = ""; st.editing = false; st.picking = false; fdoc = null; bar = null;
+    st.ready = false; st.sel = null; st.fly = ""; st.editing = false; st.picking = false; st.part = null; fdoc = null; bar = null;
     $("[data-pick]").value = page;
     if (page === "front") { st.page = page; show(); return; }
     loadProj(page).then(function () { st.page = page; show(); }).catch(function (err) { toast("Could not open that project (" + err.message + ").", true); $("[data-pick]").value = st.page; });
@@ -285,11 +285,13 @@
     ".is-preview .p-cell[data-block]{cursor:grab;-webkit-user-drag:none;user-select:none}.is-preview .p-cell[data-block] img,.is-preview .p-cell[data-block] a{-webkit-user-drag:none}" +
     ".is-preview [data-ed]{cursor:text;border-radius:3px}.is-preview [data-ed]:hover{box-shadow:0 0 0 1px var(--accent)}" +
     ".is-preview [data-ed][contenteditable]{box-shadow:0 0 0 2px var(--accent);outline:0;user-select:text;min-width:2ch}" +
+    "[data-ed-part]{outline:1.5px dotted var(--accent)!important;outline-offset:3px}.tl-stem[data-ed-part]{outline-offset:5px}" +
     ".is-preview [data-ed-long]{cursor:text}body.ed-pick,body.ed-pick *{cursor:crosshair!important}" +
     ".ed-dragging{opacity:.55}.ed-dragging *{pointer-events:none}" +
     "body.ed-busy,body.ed-busy *{cursor:grabbing!important;user-select:none}";
   function hook() {
     fwin = frame.contentWindow; fdoc = frame.contentDocument;
+    siteStylesToFrame();
     if (fdoc.getElementById("ed-style")) return;
     var s = fdoc.createElement("style"); s.id = "ed-style"; s.textContent = CSS; fdoc.head.appendChild(s);
     bar = fdoc.createElement("div"); bar.className = "ed-bar"; bar.hidden = true;
@@ -305,7 +307,9 @@
     fdoc.addEventListener("dblclick", typeIn);
     fdoc.addEventListener("pointerdown", grab);
     fdoc.addEventListener("dragstart", function (e) { e.preventDefault(); });   // items are links: no browser link dragging
-    fdoc.addEventListener("click", function (e) { if (st.picking) return pickColour(e); if (st.dragged) return; if (!e.target.closest(".tl-item, [data-block], .ed-bar, [contenteditable]")) select(null); }, true);
+    fdoc.addEventListener("click", function (e) { if (st.picking) return pickColour(e); if (st.dragged) return;
+      if (!e.target.closest(".ed-bar, [contenteditable]")) { setPart(partAt(e.target)); setTimeout(function () { fixPart(); drawSide(); sync(); }, 40); }
+      if (!e.target.closest(".tl-item, [data-block], .ed-bar, [contenteditable]")) select(null); }, true);
     fwin.addEventListener("scroll", placeBar, { passive: true });
     fdoc.addEventListener("keydown", function (e) { if (!st.editing) keys(e); });
     sync();
@@ -321,6 +325,8 @@
       var m = (img.getAttribute("src") || "").match(/projects\/([^/]+)\/(?:w\/)?([^/?#]+)$/), u = m && st.blobUrls["projects/" + m[1] + "/" + m[2]];
       if (u && img.getAttribute("src") !== u) { img.removeAttribute("width"); img.removeAttribute("height"); img.setAttribute("src", u); }
     });
+    $$("[data-ed-part]", fdoc).forEach(function (el) { el.removeAttribute("data-ed-part"); });
+    if (st.part) try { $$(partScopeSel(), fdoc).forEach(function (el) { el.setAttribute("data-ed-part", ""); }); } catch (e) {}
     placeBar();
   }
   function selEl() {
@@ -684,7 +690,8 @@
     fly.innerHTML = '<h2 class="e-h">Look<small>this page only</small></h2><p class="e-sub">Page colours</p><div class="e-wrap">' +
       [["site", "As the site", "Follows the visitor's theme"], ["trace", "Trace"], ["night", "Night"], ["clay", "Clay"], ["white", "Pure white"], ["own", "Own colour"]].map(function (o) { return '<button type="button" class="e-chip" data-look="' + o[0] + '" aria-pressed="' + (mode === o[0]) + '"' + (o[2] ? ' data-tip="' + o[2] + '"' : "") + ">" + o[1] + "</button>"; }).join("") + "</div>" +
       (mode === "own" ? row("Colour", '<input class="e-sw" type="color" data-f="bg" value="' + attr(bg) + '"><input class="e-in" data-f="hex" value="' + attr(bg) + '" maxlength="7" spellcheck="false">', "The text turns black or near white by itself") +
-        row("", '<button type="button" class="e-chip" data-pickpage aria-pressed="' + st.picking + '" data-tip="Then click a colour in an image of the page">Pick from the page</button>') : "");
+        row("", '<button type="button" class="e-chip" data-pickpage aria-pressed="' + st.picking + '" data-tip="Then click a colour in an image of the page">Pick from the page</button>') : "") + partsList();
+    wirePartsList(fly);
     $$("[data-look]", fly).forEach(function (b) { b.onclick = function () {
       var m = b.dataset.look;
       change(function (p) { if (m === "site") delete p.look; else if (m === "white") p.look = { bg: "#ffffff" }; else if (m === "own") p.look = { bg: bg }; else p.look = { theme: m }; });
@@ -819,6 +826,103 @@
     });
   }
 
+  /* ---------- styling any single part of the page ----------
+     A click on a part (a title, the year labels, a caption...) also selects that part; parts
+     that are hard to click (the hanging lines, the bar) are listed under Look. Its settings sit
+     on top of the right panel. Where they are kept depends on "Applies to" (core.js, PARTS):
+       front page   everywhere: site.json styles            this item: the item's style
+       project      all pages: site.json styles   this page: project.json styles   this block: the block's style */
+  var PARTS = S.PARTS, ITEM_PARTS = ["tl-stem", "tl-dot", "tl-num", "tl-title", "tl-lines"], BLOCK_PARTS = ["p-caption", "p-h2", "p-body", "p-quote", "p-cite"];
+  function pageParts() { return Object.keys(PARTS).filter(function (k) { return front() ? /^(tl|top)-/.test(k) : /^(p|top)-/.test(k); }); }
+  function partAt(target) {
+    var keys = pageParts();
+    for (var i = 0; i < keys.length; i++) if (target.closest(PARTS[keys[i]][0])) return keys[i];
+    return "";
+  }
+  function setPart(key, scope) {
+    if (!key) { st.part = null; return; }
+    var def = front() ? "all" : /^top-/.test(key) ? "all" : "page";
+    st.part = { key: key, scope: scope || (st.part && st.part.key === key ? st.part.scope : def) };
+    fixPart();
+  }
+  function fixPart() {
+    var p = st.part; if (!p) return;
+    if (p.scope === "one" && !(front() && item() && ITEM_PARTS.indexOf(p.key) > -1)) p.scope = front() ? "all" : "page";
+    if (p.scope === "block" && !(typeof st.sel === "number" && BLOCK_PARTS.indexOf(p.key) > -1)) p.scope = "page";
+    if (front() && p.scope !== "one") p.scope = "all";
+    if (/^top-/.test(p.key)) p.scope = "all";
+  }
+  /* the map that holds this part's settings; make: create it on the way */
+  function partHome(d, make) {
+    var p = st.part, o, name = "styles";
+    if (p.scope === "all") o = st.draft;
+    else if (p.scope === "one") { o = items()[st.sel]; name = "style"; }
+    else if (p.scope === "block") { o = blocks()[st.sel]; name = "style"; }
+    else o = P();
+    if (!o[name] && make) o[name] = {};
+    return { o: o, name: name, map: o[name] || {} };
+  }
+  function partVal() { return partHome().map[st.part.key] || {}; }
+  function writePart(prop, v, tag) {
+    var site = st.part.scope === "all";
+    function fn() {
+      var h = partHome(null, true), key = st.part.key, cur = h.map[key] = h.map[key] || {};
+      if (v == null || v === "") delete cur[prop]; else cur[prop] = v;
+      if (!Object.keys(cur).length) delete h.map[key];
+      if (!Object.keys(h.map).length) delete h.o[h.name];
+    }
+    if (site && !front()) { changeSite(fn, true, "part" + tag); siteStylesToFrame(); send(); }
+    else change(fn, "part" + tag, true);
+  }
+  function siteStylesToFrame() { try { if (fwin) fwin.__siteStyles = st.draft.styles || {}; } catch (e) {} }
+  function partScopeSel() {
+    var p = st.part; if (!p) return "";
+    var pre = p.scope === "one" ? '.tl-item[data-k="' + st.sel + '"] ' : p.scope === "block" ? '[data-block="' + st.sel + '"] ' : "";
+    return PARTS[p.key][0].split(",").map(function (s) { return pre + s.trim(); }).join(",");
+  }
+  function partHTML() {
+    var p = st.part; if (!p) return "";
+    fixPart();
+    var P0 = PARTS[p.key], kind = P0[1], v = partVal(), scopes = [];
+    if (front()) { if (item() && ITEM_PARTS.indexOf(p.key) > -1) scopes = [["all", "All items"], ["one", "This item"]]; }
+    else if (!/^top-/.test(p.key)) {
+      if (typeof st.sel === "number" && BLOCK_PARTS.indexOf(p.key) > -1) scopes.push(["block", "This block"]);
+      scopes.push(["page", "This page"], ["all", "All pages"]);
+    }
+    function colour(prop, label, tip) { var own = S.isHex(v[prop]); return row(label, '<button type="button" class="e-chip" data-pc-auto="' + prop + '" aria-pressed="' + !own + '">Auto</button><input class="e-sw" type="color" data-pc="' + prop + '" value="' + attr(own ? v[prop] : "#000000") + '">', tip || "Auto: the design's colour, right in every theme. An own colour is the same in every theme."); }
+    var h = '<div class="e-part"><h2 class="e-h">' + esc(P0[2]) + '<small>Style</small></h2>' +
+      (scopes.length > 1 ? row("Applies to", seg("part-scope", scopes, p.scope)) : "");
+    if (kind === "text" || kind === "year") h += row("Size", range("part-size", 40, 250, 5, v.size || 100), "Percent of the designed size; it still follows the screen") + colour("color", "Colour") +
+      row("Weight", seg("part-weight", [["", "Auto"], [300, "Light"], [400, "Reg."], [600, "Semi"], [800, "Bold"]], v.weight || ""));
+    if (kind === "year") h += colour("line", "Underline");
+    if (kind === "stem") h += colour("color", "Colour") + row("Thickness", range("part-width", 0.5, 6, 0.5, v.width || 1.5)) +
+      row("Line", seg("part-style", [["", "Auto"], ["dashed", "Dashed"], ["solid", "Solid"], ["dotted", "Dotted"]], v.style || "")) +
+      row("Opacity", range("part-opacity", 0, 100, 5, v.opacity != null ? Math.round(v.opacity * 100) : 100));
+    if (kind === "bar") h += colour("color", "Colour") + row("Height", range("part-size", 1, 30, 1, v.size || 7), "In px");
+    if (kind === "dot") h += colour("color", "Circle") + colour("ink", "Drawing");
+    return h + '<div class="e-row"><button type="button" class="e-chip" data-part-reset' + (Object.keys(v).length ? "" : " disabled") + ' data-tip="Take these settings away">Back to the design</button><button type="button" class="e-chip" data-part-close>Done</button></div></div>';
+  }
+  function wirePart(side) {
+    if (!st.part || !$(".e-part", side)) return;
+    var key = st.part.key;
+    onSeg(side, "part-scope", function (s) { st.part.scope = s; drawSide(); sync(); });
+    onRange(side, "part-size", function (n) { writePart("size", PARTS[key][1] !== "bar" && n === 100 ? null : n, "size"); });
+    onRange(side, "part-width", function (n) { writePart("width", n, "width"); });
+    onRange(side, "part-opacity", function (n) { writePart("opacity", n >= 100 ? null : n / 100, "op"); });
+    onSeg(side, "part-weight", function (w) { writePart("weight", w ? +w : null, "weight"); });
+    onSeg(side, "part-style", function (s) { writePart("style", s || null, "style"); });
+    $$("[data-pc]", side).forEach(function (el) { el.oninput = function () { $('[data-pc-auto="' + el.dataset.pc + '"]', side).setAttribute("aria-pressed", "false"); writePart(el.dataset.pc, el.value, el.dataset.pc); }; });
+    $$("[data-pc-auto]", side).forEach(function (b) { b.onclick = function () { writePart(b.dataset.pcAuto, null, ""); drawSide(); }; });
+    $("[data-part-reset]", side).onclick = function () { ["size", "color", "weight", "line", "width", "style", "opacity", "ink"].forEach(function (pr, i) { writePart(pr, null, "reset"); }); drawSide(); };
+    $("[data-part-close]", side).onclick = function () { st.part = null; drawSide(); sync(); };
+  }
+  /* Look: every part of this page, for the ones that are hard to click */
+  function partsList() {
+    var keys = pageParts(), has = function (k) { var m = (st.draft.styles || {})[k] || (!front() && (P().styles || {})[k]); return m ? " is-set" : ""; };
+    return '<p class="e-sub">Style a part</p><div class="e-wrap">' + keys.map(function (k) { return '<button type="button" class="e-chip' + has(k) + '" data-part="' + k + '" aria-pressed="' + !!(st.part && st.part.key === k) + '">' + esc(PARTS[k][2]) + "</button>"; }).join("") + "</div>";
+  }
+  function wirePartsList(fly) { $$("[data-part]", fly).forEach(function (b) { b.onclick = function () { setPart(b.dataset.part); drawSide(); drawFly(); sync(); }; }); }
+
   /* ---------- small builders for the panels ---------- */
   function attr(t) { return esc(t).replace(/'/g, "&#39;"); }
   function row(label, html, tip) { return '<div class="e-row"><label' + (tip ? ' data-tip="' + attr(tip) + '"' : "") + ">" + label + "</label>" + html + "</div>"; }
@@ -836,6 +940,13 @@
   /* ---------- right panel: the selected item ---------- */
   function drawSide() {
     var side = $("[data-side]"); if (!st.site) return;
+    drawMain(side);
+    if (st.part) {
+      if (side.classList.contains("is-empty")) { side.classList.remove("is-empty"); side.innerHTML = ""; }
+      side.insertAdjacentHTML("afterbegin", partHTML()); wirePart(side);
+    }
+  }
+  function drawMain(side) {
     if (!front()) return sideProject(side);
     var it = item();
     side.classList.toggle("is-empty", !it);
@@ -903,7 +1014,8 @@
       row("Colour", '<button type="button" class="e-chip" data-ink-auto aria-pressed="' + !ownInk + '" data-tip="Right in every theme">Auto</button><input class="e-sw" type="color" data-f="ink" value="' + attr(ownInk ? c.ink : "#000000") + '">') +
       row("Weight", range("weight", 0.3, 3, 0.1, w), "1 is the weight as drawn") +
       '<p class="e-sub">Dashed lines</p>' +
-      row("Opacity", range("opacity", 0, 100, 5, Math.round(op * 100)), "0 hides the lines");
+      row("Opacity", range("opacity", 0, 100, 5, Math.round(op * 100)), "0 hides the lines") + partsList();
+    wirePartsList(fly);
     function circ(fn, tag) { change(function (d) { d.timeline.circle = d.timeline.circle || {}; fn(d.timeline.circle); }, "look" + tag, true); }
     onSeg(fly, "style", function (v) { circ(function (o) { o.style = v; }, "style"); });
     onSeg(fly, "content", function (v) { circ(function (o) { o.content = v; }, "content"); });
@@ -938,7 +1050,7 @@
     if (!changed() && !Object.keys(st.removed).length) return;
     var json = [], names = [], slugs = changedSlugs();
     if (siteChanged()) {
-      var part = { timeline: "timeline", covers: "timeline", works: "projects", carousel: "projects", contents: "projects", name: "site texts", tagline: "site texts", about: "site texts", footer: "site texts", nav: "top bar" }, parts = [];
+      var part = { timeline: "timeline", covers: "timeline", works: "projects", carousel: "projects", contents: "projects", name: "site texts", tagline: "site texts", about: "site texts", footer: "site texts", nav: "top bar", styles: "styles of parts" }, parts = [];
       KEYS.forEach(function (k) { if (JSON.stringify(st.site[k]) !== JSON.stringify(st.draft[k]) && parts.indexOf(part[k]) < 0) parts.push(part[k]); });
       json.push({ path: "content/site.json", base: st.site, mine: st.draft, why: "Site: " + parts.join(", ") }); names = names.concat(parts);
     }
