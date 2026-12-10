@@ -265,6 +265,9 @@ button { font: inherit; color: inherit; }
    the page adapts by itself: half screen and tablet widen narrow blocks,
    phones stack everything. */
 .p-blocks { container: blocks / inline-size; }
+/* blocks placed above the title ("top": true), an opening image for example */
+.p-lead { padding-top: clamp(20px, 4vh, 44px); }
+.p-head.has-lead { padding-top: clamp(28px, 5vh, 56px); }
 .p-row {
   display: grid; grid-template-columns: repeat(12, minmax(0, 1fr));
   column-gap: clamp(16px, 2.4vw, 40px); row-gap: clamp(28px, 5vh, 56px); align-items: start;

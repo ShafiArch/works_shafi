@@ -454,12 +454,26 @@
   function actBlock(what) {
     var k = st.sel, a = blocks(); if (typeof k !== "number" || !a[k]) return;
     if (what === "left" || what === "right") {
-      var to = nextShown(k, what === "left" ? -1 : 1); if (to < 0) return;
+      // the blocks above the title come first in the list; a step past that edge crosses the title
+      var up = what === "left", b = a[k], to = nextShown(k, up ? -1 : 1);
+      if (up && !b.top && (to < 0 || a[to].top)) { setTop(k, true); toast("Now above the title."); return; }
+      if (!up && b.top && (to < 0 || !a[to].top)) { setTop(k, false); return; }
+      if (to < 0) return;
       change(function () { var m = a.splice(k, 1)[0]; a.splice(to, 0, m); st.sel = to; }); drawSide(); scrollToSel();
     }
     if (what === "duplicate") { change(function () { a.splice(k + 1, 0, clone(a[k])); st.sel = k + 1; }); drawSide(); }
     if (what === "hide") { st.sel = null; change(function () { a[k].hidden = true; }); toast("Hidden. Add, Hidden blocks brings it back."); }
     if (what === "delete") { st.sel = null; change(function () { a.splice(k, 1); }); toast("Block deleted. Ctrl+Z brings it back."); }
+  }
+  /* above the title or back in the page; blocks above the title are kept first in the list */
+  function tops() { return blocks().filter(function (b) { return b && b.top; }).length; }
+  function setTop(k, on) {
+    change(function () {
+      var a = blocks(), m = a.splice(k, 1)[0], n = a.filter(function (b) { return b && b.top; }).length;
+      if (on) m.top = true; else delete m.top;
+      a.splice(n, 0, m); st.sel = n;
+    });
+    drawSide(); scrollToSel();
   }
   function scrollToSel() { setTimeout(function () { if (st.ready) frame.contentWindow.postMessage({ type: "works-layout-select", index: st.sel, scroll: true }, location.origin); }, 120); }
 
@@ -473,6 +487,11 @@
         var r = o.getBoundingClientRect(), dx = x < r.left ? r.left - x : x > r.right ? x - r.right : 0, dy = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0, d = dx + dy;
         if (!best || d < best.d) best = { d: d, el: o, r: r };
       });
+      var head = fdoc.querySelector(".p-head"), hr = head && head.getBoundingClientRect();
+      if (hr && y < hr.bottom && (!best || best.d > 0 || y > best.r.bottom)) {   // on the title: it lands above it
+        var lead = $$(".p-lead .p-cell[data-block]", fdoc).pop();
+        return lead ? { el: lead, r: lead.getBoundingClientRect(), side: "after", across: false, top: true } : { el: head, r: hr, side: "before", across: false, top: true, head: true };
+      }
       if (!best) return null;
       var across = best.el.parentNode.children.length > 1, r = best.r;   // beside another block: land left or right of it
       best.side = across ? (x < r.left + r.width / 2 ? "before" : "after") : (y < r.top + r.height / 2 ? "before" : "after");
@@ -503,8 +522,12 @@
       if (!on) return;
       var once = function (c) { c.stopPropagation(); c.preventDefault(); };
       st.dragged = true; fdoc.addEventListener("click", once, true); setTimeout(function () { st.dragged = false; fdoc.removeEventListener("click", once, true); }, 60);
-      var a = blocks(), moved = a[k], ref = target ? a[+target.el.dataset.block] : null;
-      if (ref && ref !== moved) change(function () { a.splice(a.indexOf(moved), 1); var i = a.indexOf(ref); a.splice(target.side === "before" ? i : i + 1, 0, moved); st.sel = a.indexOf(moved); });
+      var a = blocks(), moved = a[k], ref = target && !target.head ? a[+target.el.dataset.block] : null;
+      if (target && target.head) { if (!moved.top) setTop(k, true); else placeBar(); }
+      else if (ref && ref !== moved) change(function () {
+        if (ref.top) moved.top = true; else delete moved.top;      // it joins the part of the page it is dropped in
+        a.splice(a.indexOf(moved), 1); var i = a.indexOf(ref); a.splice(target.side === "before" ? i : i + 1, 0, moved); st.sel = a.indexOf(moved);
+      });
       else placeBar();
       drawSide();
     }
@@ -606,6 +629,7 @@
       (b.type === "spacer" ? "" : '<p class="e-sub">Place</p>' +
         row("Width", seg("l-width", [["full", "Full"], ["wide", "Wide"], ["twothirds", "2/3"], ["half", "1/2"], ["third", "1/3"]], width), "Of the 12 columns: 12, 10, 8, 6, 4") +
         row("", chip("beside", l.beside, "Beside the block before", "Sits in the same row when both fit")) +
+        row("", chip("top", b.top, "Above the title", "At the very top of the page, before the title")) +
         row("Position", seg("l-align", [["start", "Left"], ["center", "Centre"], ["end", "Right"]], l.align || "start")) +
         (l.beside ? row("In the row", seg("l-valign", [["start", "Top"], ["center", "Middle"], ["end", "Bottom"]], l.valign || "start")) : "")) +
       row("Space", seg("l-space", [["none", "None"], ["small", "S"], ["normal", "M"], ["large", "L"]], l.space || "normal"), "The space above it") +
@@ -622,6 +646,7 @@
     onSeg(side, "columns", function (v) { change(function () { B().columns = +v; }, "", true); });
     onChip(side, "joined", function (v) { change(function () { if (v) B().joined = true; else delete B().joined; }, "", true); });
     onChip(side, "blend", function (v) { change(function () { if (v) B().blend = true; else delete B().blend; }, "", true); });
+    onChip(side, "top", function (v) { setTop(k, v); });
     onChip(side, "beside", function (v) { change(function () { setL(B(), "beside", v); }, "", true); drawSide(); });
     ["width", "align", "valign", "space", "ratio", "focus", "size", "textAlign", "text"].forEach(function (f) { onSeg(side, "l-" + f, function (v) { change(function () { setL(B(), f, v); }, "", true); if (f === "ratio") drawSide(); }); });
     $$("[data-link]", side).forEach(function (el) { el.oninput = function () { var at = el.dataset.link.split(":"); change(function () { B().items[+at[0]][at[1]] = el.value; }, tag + el.dataset.link, true); }; });
@@ -649,7 +674,7 @@
       '<p class="e-sub">Images from your computer</p><div class="e-row"><button type="button" class="e-chip" data-upload data-tip="They become image blocks on this page">Upload images</button><input type="file" accept="image/*" multiple hidden data-upfile></div>';
     var uf = $("[data-upfile]", fly); $("[data-upload]", fly).onclick = function () { uf.click(); }; uf.onchange = function () { upload(uf.files); uf.value = ""; };
     $$("[data-new]", fly).forEach(function (b) { b.onclick = function () {
-      var at = typeof st.sel === "number" ? st.sel + 1 : blocks().length;
+      var at = typeof st.sel === "number" ? Math.max(st.sel + 1, tops()) : blocks().length;
       change(function () { blocks().splice(at, 0, NEW[b.dataset.new]()); st.sel = at; }); drawSide(); drawFly(); scrollToSel();
     }; });
     $$("[data-show]", fly).forEach(function (b) { b.onclick = function () { var i = +b.dataset.show; change(function () { delete blocks()[i].hidden; st.sel = i; }); drawSide(); scrollToSel(); }; });
@@ -788,7 +813,7 @@
     Promise.all(jobs).then(function (done) {
       done = done.filter(Boolean); if (slug !== st.page || !done.length) return;
       done.forEach(function (n) { files.push(n); }); files.sort();
-      var at = typeof st.sel === "number" ? st.sel + 1 : blocks().length;
+      var at = typeof st.sel === "number" ? Math.max(st.sel + 1, tops()) : blocks().length;
       change(function () { done.forEach(function (n, i) { blocks().splice(at + i, 0, { type: "image", src: n }); }); st.sel = at; });
       scrollToSel(); toast(done.length + (done.length > 1 ? " images" : " image") + " added. Images are saved with the zip.");
     });

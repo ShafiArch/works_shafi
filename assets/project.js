@@ -133,10 +133,12 @@
     return { span: SPANS[w] || 12, align: l.align || "start", beside: !!l.beside, valign: l.valign || "start", space: l.space || "normal" };
   }
   function startCol(align, total) { return total > 12 ? "auto" : align === "center" ? Math.floor((12 - total) / 2) + 1 : align === "end" ? 13 - total : 1; }
-  function blocksHTML(p, base) {
+  /* top: the blocks marked "top": true, which sit above the title (an opening image); else the rest */
+  function blocksHTML(p, base, top) {
     var rows = [], cur = null;
     (p.blocks || []).forEach(function (b, i) {
-      if (!b || b.hidden || !BLOCKS[b.type]) { if (b && !BLOCKS[b.type]) console.warn("Unknown block type:", b.type); return; }
+      if (!b || b.hidden || !BLOCKS[b.type]) { if (b && !BLOCKS[b.type] && !top) console.warn("Unknown block type:", b.type); return; }
+      if (!!b.top !== !!top) return;
       var L = layoutOf(b);
       if (L.beside && cur && cur.total + L.span <= 12) { cur.cells.push({ b: b, i: i, L: L }); cur.total += L.span; }
       else { cur = { cells: [{ b: b, i: i, L: L }], total: L.span }; rows.push(cur); }
@@ -168,8 +170,9 @@
     var kicker = [p.category, p.year].filter(Boolean).map(esc).join(" · ");
     var pl = p.layout || {};
 
-    var html =
-      '<header class="p-head' + (pl.header === "center" ? " is-center" : "") + '" data-block="header">' +
+    var lead = blocksHTML(p, base, true);
+    var html = (lead ? '<div class="p-blocks p-lead">' + lead + "</div>" : "") +
+      '<header class="p-head' + (lead ? " has-lead" : "") + (pl.header === "center" ? " is-center" : "") + '" data-block="header">' +
       '<a class="p-back" href="index.html"><span aria-hidden="true">&#8592;</span> ' + S.backLabel(site) + "</a>" +
       (kicker ? '<div class="p-kicker">' + kicker + "</div>" : "") +
       '<h1 class="p-title">' + esc(p.title) + "</h1>" +
